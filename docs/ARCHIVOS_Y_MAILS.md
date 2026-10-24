@@ -41,7 +41,7 @@ archivo entero en la memoria de la API.
    ```json
    [
      {
-       "AllowedOrigins": ["https://este.wearesrv.com", "http://localhost:5173"],
+       "AllowedOrigins": ["https://eventbox.wearesrv.com", "http://localhost:5173"],
        "AllowedMethods": ["GET"],
        "AllowedHeaders": ["*"],
        "MaxAgeSeconds": 86400

@@ -19,7 +19,7 @@ export const env = {
   port: num(process.env.PORT, 3000),
   jwtSecret: process.env.JWT_SECRET || DEV_JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '20h',
-  corsOrigins: list(process.env.CORS_ORIGINS, ['http://localhost:5173', 'https://este.wearesrv.com']),
+  corsOrigins: list(process.env.CORS_ORIGINS, ['http://localhost:5173', 'https://eventbox.wearesrv.com']),
   /** Rol que administra su empresa (usuarios, stock, suscripción). */
   adminRoleId: num(process.env.ADMIN_ROLE_ID, 1),
   /** URL pública de la API (para que Mercado Pago avise los pagos) y del front (para volver del checkout). */
