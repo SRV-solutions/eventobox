@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Menu, MenuItem, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Menu, MenuItem, Paper, Stack, Typography } from '@mui/material';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import MoveUpOutlined from '@mui/icons-material/MoveUpOutlined';
 import NotificationsActiveOutlined from '@mui/icons-material/NotificationsActiveOutlined';
@@ -15,6 +15,7 @@ import { useLoader } from '../../hooks/useLoader';
 import { api, errorMessage } from '../../lib/api';
 import { eventLabel, plural } from '../../lib/format';
 import { CONFIRM_STATUSES, STATUS } from '../../lib/status';
+import { DocumentsPanel } from '../blueprints/documents';
 import AddFromStock from './AddFromStock';
 import OrderEditDialog from './OrderEditDialog';
 import OrderInfo from './OrderInfo';
@@ -24,7 +25,7 @@ import TransferDialog from './TransferDialog';
 
 const OrderDetailPage = () => {
   const { id } = useParams();
-  const { can, company, user, isAdmin, hasFeature } = useAuth();
+  const { can, company, user, isAdmin, hasFeature, inDevelopment } = useAuth();
   const navigate = useNavigate();
   const { notify, confirm } = useFeedback();
   const [editing, setEditing] = useState(false);
@@ -247,6 +248,13 @@ const OrderDetailPage = () => {
           run(() => api.post(`/service-orders/${order.id}/containers/${container.id}/items`, { categoryId, quantity }))
         }
       />
+
+      {/* Los del evento en general y los de esta orden (planos del salón, remitos…). */}
+      {can('blueprints', 'read') && hasFeature('blueprints') && !inDevelopment('blueprints') && (
+        <Box sx={{ mt: 3 }}>
+          <DocumentsPanel orderId={order.id} eventId={order.eventId ?? order.Event?.id} emptyHint="Los planos y documentos del evento o de esta orden aparecen acá." />
+        </Box>
+      )}
 
       {canReassign && (
         <OrderEditDialog

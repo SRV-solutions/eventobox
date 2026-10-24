@@ -1,6 +1,6 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
-import { hasPermission, type AuthUser } from '../middlewares/auth';
+import { canSeeConfidentialDocs, hasPermission, type AuthUser } from '../middlewares/auth';
 import { Blueprint, Category, Employee, Event, Location, Role, ServiceOrder, User } from '../models';
 import { Action, Entity } from '../models/enums';
 import { SearchIndex } from '../utils/searchEngine';
@@ -9,7 +9,7 @@ import type { Feature } from '../config/plans';
 
 /**
  * Buscador general: un índice en memoria por empresa con sus categorías, órdenes, eventos, lugares,
- * personas y planos. Se arma la primera vez que alguien busca y se rehace cuando la empresa cambia
+ * personas y documentos. Se arma la primera vez que alguien busca y se rehace cuando la empresa cambia
  * algo (o al minuto). Los ítems se buscan por código directo en la base, con su índice.
  */
 
@@ -22,6 +22,8 @@ export interface Hit {
   subtitle: string;
   path: string;
   boost?: number;
+  /** Documento confidencial: id de quien lo subió (él y quien tiene permiso lo ven). */
+  confidentialOwner?: number | null;
 }
 
 /** Quién puede ver cada tipo de resultado (el mismo permiso que la pantalla). */
@@ -39,6 +41,9 @@ const canSee = (user: AuthUser, kind: HitKind) => {
   const rule = ACCESS[kind];
   return hasPermission(user, rule.entity, Action.READ) && (!rule.feature || planHasFeature(user.plan, rule.feature));
 };
+
+const canSeeHit = (user: AuthUser, doc: Hit) =>
+  canSee(user, doc.kind) && (doc.confidentialOwner === undefined || doc.confidentialOwner === user.id || canSeeConfidentialDocs(user));
 
 const STATUS_LABEL: Record<string, string> = {
   created: 'Creada', in_review: 'En revisión', approved: 'Aprobada', rejected: 'Rechazada', in_process: 'Armando', ready: 'Lista',
@@ -68,7 +73,7 @@ const build = async (companyId: number) => {
       attributes: ['id', 'username', 'firstname', 'lastname', 'email', 'dni', 'disabledAt', 'access'],
       include: [{ model: Role, attributes: ['roleName'] }, { model: Employee, attributes: ['position', 'area'], required: false }],
     }),
-    Blueprint.findAll({ where: { companyId }, attributes: ['id', 'title', 'description', 'fileName'], include: [{ model: Event, attributes: ['eventName'] }] }),
+    Blueprint.findAll({ where: { companyId }, attributes: ['id', 'title', 'description', 'fileName', 'confidential', 'uploadedBy'], include: [{ model: Event, attributes: ['eventName'] }] }),
   ]);
 
   for (const c of categories) {
@@ -128,8 +133,15 @@ const build = async (companyId: number) => {
   for (const b of blueprints) {
     const evName = (b as Blueprint & { Event?: Event }).Event?.eventName ?? '';
     ix.add(
-      { kind: 'blueprint', id: b.id, title: b.title, subtitle: `Plano${evName ? ` · ${evName}` : ''}`, path: `/blueprints?buscar=${q(b.title)}` },
-      [[b.title, 1], [b.description, 0.5], [evName, 0.6], [b.fileName, 0.4], ['plano', 0.3]],
+      {
+        kind: 'blueprint',
+        id: b.id,
+        title: b.title,
+        subtitle: `${b.confidential ? 'Documento confidencial' : 'Documento'}${evName ? ` · ${evName}` : ''}`,
+        path: `/documents?buscar=${q(b.title)}`,
+        ...(b.confidential ? { confidentialOwner: b.uploadedBy } : {}),
+      },
+      [[b.title, 1], [b.description, 0.5], [evName, 0.6], [b.fileName, 0.4], ['documento plano', 0.3]],
     );
   }
   return ix;
@@ -176,8 +188,8 @@ const findItems = async (companyId: number, query: string): Promise<Hit[]> => {
 export const searchCompany = async (user: AuthUser, query: string, limit = 24) => {
   const companyId = user.companyId!;
   const [index, items] = await Promise.all([indexFor(companyId), canSee(user, 'item') ? findItems(companyId, query) : Promise.resolve([])]);
-  const hits = index.search(query, { limit, filter: (doc) => canSee(user, doc.kind) }).map((r) => r.doc);
-  return [...items, ...hits].map(({ boost: _boost, ...h }) => h);
+  const hits = index.search(query, { limit, filter: (doc) => canSeeHit(user, doc) }).map((r) => r.doc);
+  return [...items, ...hits].map(({ boost: _boost, confidentialOwner: _owner, ...h }) => h);
 };
 
 /** Middleware: si un pedido cambió datos de una empresa, su índice se rehace en la próxima búsqueda. */

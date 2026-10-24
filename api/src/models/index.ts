@@ -38,6 +38,7 @@ PasswordResetToken.belongsTo(User, { foreignKey: 'userId' });
 LoginLinkToken.belongsTo(User, { foreignKey: 'userId' });
 
 Blueprint.belongsTo(Event, { foreignKey: 'eventId' });
+Blueprint.belongsTo(ServiceOrder, { foreignKey: 'serviceOrderId' });
 Blueprint.belongsTo(User, { foreignKey: 'uploadedBy', as: 'Uploader' });
 Event.hasMany(Blueprint, { foreignKey: 'eventId' });
 

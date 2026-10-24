@@ -6,7 +6,7 @@ import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import EventOutlined from '@mui/icons-material/EventOutlined';
-import ArchitectureOutlined from '@mui/icons-material/ArchitectureOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import WhereToVoteOutlined from '@mui/icons-material/WhereToVoteOutlined';
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
@@ -43,8 +43,8 @@ const ACTIONS = [
   { title: 'Nueva categoría', subtitle: 'Un tipo de ítem nuevo', path: '/categories?accion=nueva', icon: AddCircleOutline, perm: ['categories', 'create'], kw: 'crear nueva nuevo agregar alta categoria tipo familia' },
   { title: 'Lugares', subtitle: 'Salones, estadios y predios', path: '/locations', icon: PlaceOutlined, perm: ['locations', 'read'], kw: 'lugar lugares salon venue locacion estadio predio direccion mapa ubicacion coordenadas' },
   { title: 'Nuevo lugar', subtitle: 'Cargar un salón o predio', path: '/locations?accion=nuevo', icon: AddCircleOutline, perm: ['locations', 'create'], kw: 'crear nuevo agregar alta lugar salon venue' },
-  { title: 'Planos', subtitle: 'Planos de cada salón y evento', path: '/blueprints', icon: ArchitectureOutlined, perm: ['blueprints', 'read'], feature: 'blueprints', kw: 'plano planos layout dibujo autocad dwg pdf croquis diagrama distribucion mesas' },
-  { title: 'Subir un plano', subtitle: 'PDF, imagen o DWG', path: '/blueprints?accion=subir', icon: UploadFileOutlined, perm: ['blueprints', 'create'], feature: 'blueprints', kw: 'subir cargar nuevo agregar plano layout pdf imagen dwg' },
+  { title: 'Documentos', subtitle: 'Planos y documentos de cada salón, evento y orden', path: '/documents', icon: DescriptionOutlined, perm: ['blueprints', 'read'], feature: 'blueprints', kw: 'documento documentos archivo archivos plano planos layout dibujo autocad dwg pdf croquis diagrama distribucion mesas remito confidencial' },
+  { title: 'Subir un documento', subtitle: 'PDF, imagen o DWG', path: '/documents?accion=subir', icon: UploadFileOutlined, perm: ['blueprints', 'create'], feature: 'blueprints', kw: 'subir cargar nuevo agregar documento archivo plano layout pdf imagen dwg' },
   { title: 'Check-in / out', subtitle: 'Llegada y retiro del material en el evento', path: '/checkin', icon: WhereToVoteOutlined, perm: ['checkin', 'read'], feature: 'checkin', kw: 'checkin check in out llegada llegue ingreso salida retiro fichar gps ubicacion presente' },
   { title: 'Reportes', subtitle: 'Qué se usa y qué está parado', path: '/reports', icon: InsightsOutlined, perm: ['reports', 'read'], feature: 'reports', kw: 'reporte reportes estadistica informe metricas grafico uso analisis numeros' },
   { title: 'Mis recibos de sueldo', subtitle: 'Ver y firmar tus recibos', path: '/my-payslips', icon: ReceiptLongOutlined, employee: true, feature: 'payroll', kw: 'mis recibos recibo sueldo salario firmar pago haberes cobro' },

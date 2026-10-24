@@ -8,7 +8,7 @@ import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import ManageSearchOutlined from '@mui/icons-material/ManageSearchOutlined';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
 import EventOutlined from '@mui/icons-material/EventOutlined';
-import ArchitectureOutlined from '@mui/icons-material/ArchitectureOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import BadgeOutlined from '@mui/icons-material/BadgeOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import WhereToVoteOutlined from '@mui/icons-material/WhereToVoteOutlined';
@@ -28,7 +28,7 @@ export const NAV = [
   { to: '/items', label: 'Stock', icon: Inventory2Outlined, perm: ['items', 'read'] },
   { to: '/categories', label: 'Categorías', icon: CategoryOutlined, perm: ['categories', 'read'] },
   { to: '/locations', label: 'Lugares', icon: PlaceOutlined, perm: ['locations', 'read'] },
-  { to: '/blueprints', label: 'Planos', icon: ArchitectureOutlined, perm: ['blueprints', 'read'], feature: 'blueprints' },
+  { to: '/documents', label: 'Documentos', icon: DescriptionOutlined, perm: ['blueprints', 'read'], feature: 'blueprints' },
   { to: '/checkin', label: 'Check-in / out', icon: WhereToVoteOutlined, perm: ['checkin', 'read'], feature: 'checkin' },
   { to: '/reports', label: 'Reportes', icon: InsightsOutlined, perm: ['reports', 'read'], feature: 'reports' },
   { to: '/my-payslips', label: 'Mis recibos', icon: ReceiptLongOutlined, employee: true, feature: 'payroll' },

@@ -120,9 +120,10 @@ router.post('/events', can(EVENTS, CREATE), h(events.createEvent));
 router.patch('/events/:id', can(EVENTS, UPDATE), h(events.updateEvent));
 router.post('/events/:id/duplicate', can(EVENTS, CREATE), requireFeature('eventTools'), h(events.duplicateEvent));
 
-// ---------- Planos (plan Profesional) ----------
+// ---------- Documentos, antes "planos" (plan Profesional) ----------
 router.get('/blueprints', can(BLUEPRINTS, READ), requireFeature('blueprints'), h(blueprints.listBlueprints));
 router.post('/blueprints', can(BLUEPRINTS, CREATE), requireFeature('blueprints'), blueprintUpload, h(blueprints.uploadBlueprint));
+router.patch('/blueprints/:id', can(BLUEPRINTS, UPDATE), requireFeature('blueprints'), h(blueprints.updateBlueprint));
 router.get('/blueprints/:id/file', can(BLUEPRINTS, READ), requireFeature('blueprints'), h(blueprints.downloadBlueprint));
 router.delete('/blueprints/:id', can(BLUEPRINTS, DELETE), requireFeature('blueprints'), h(blueprints.deleteBlueprint));
 

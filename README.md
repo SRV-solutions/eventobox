@@ -28,7 +28,7 @@ Stock y órdenes de servicio para empresas de eventos. Un producto de [SRV](http
 | Stock, contenedores, eventos, órdenes, PDF, CSV | ✓ | ✓ | ✓ |
 | Duplicar eventos y pasar material entre eventos | | ✓ | ✓ |
 | Responsables por etapa (logística, recepción) | | ✓ | ✓ |
-| Planos compartidos | | ✓ | ✓ |
+| Documentos y planos compartidos | | ✓ | ✓ |
 | Personal y recibos de sueldo con firma | | ✓ | ✓ |
 | Check-in / check-out en el evento con geolocalización | | | ✓ |
 | Reportes y estadísticas de uso del stock | | | ✓ |
@@ -106,7 +106,7 @@ Todas las personas de la empresa están en **Equipo**, cada una con un tipo de a
 
 Con el módulo de sueldos, cada persona suma sus datos laborales (CUIL, puesto, área, ingreso) y en **Sueldos** se cargan los recibos del mes.
 
-**Roles y permisos** (pestaña de Equipo): cada empresa tiene sus propios roles y define qué puede ver, crear, editar y borrar cada uno en órdenes, eventos, lugares, stock, categorías, equipo, planos, sueldos, check-in y reportes. Los módulos que el plan no incluye se muestran con candado: el permiso se guarda y se activa al cambiar de plan. Los modifica solo el Administrador. El rol Administrador es fijo (todos los permisos). Una empresa nueva arranca con una copia de los roles de fábrica. Solo un administrador puede dar el rol Administrador o modificar a otro administrador, y nadie cambia su propio rol ni su propio acceso.
+**Roles y permisos** (pestaña de Equipo): cada empresa tiene sus propios roles y define qué puede ver, crear, editar y borrar cada uno en órdenes, eventos, lugares, stock, categorías, equipo, documentos (y documentos confidenciales), sueldos, check-in y reportes. Los módulos que el plan no incluye se muestran con candado: el permiso se guarda y se activa al cambiar de plan. Los modifica solo el Administrador. El rol Administrador es fijo (todos los permisos). Una empresa nueva arranca con una copia de los roles de fábrica. Solo un administrador puede dar el rol Administrador o modificar a otro administrador, y nadie cambia su propio rol ni su propio acceso.
 
 ## Base de datos
 
@@ -164,15 +164,24 @@ Desde **Panel SRV → empresa → Acuerdo especial**, SRV puede pactar con una e
 
 ## Buscador general
 
-Arriba a la derecha (Ctrl/⌘ + K). Busca pantallas y acciones (`front/src/components/searchActions.js`) en el navegador, y los datos de la empresa en `GET /search` (`api/src/services/search.ts`): categorías, órdenes, eventos, lugares, personas y planos desde un índice en memoria por empresa (se rehace cuando la empresa cambia algo, o al minuto), e ítems por comienzo de código directo en la base con el índice `Item_company_code_search_idx` (migración 012). El motor (`searchEngine`, igual en API y front) es un índice invertido por forma fonética en castellano (b/v, c/s/z, h, tildes, plurales), tolera errores de tipeo y expande sinónimos del rubro (cajón → baúl, case, rack). Cada persona ve solo lo que su rol y su plan permiten. Los resultados abren la pantalla con `?accion=`, `?buscar=`, `?categoria=` o `?ver=` (`useUrlParams`).
+Arriba a la derecha (Ctrl/⌘ + K). Busca pantallas y acciones (`front/src/components/searchActions.js`) en el navegador, y los datos de la empresa en `GET /search` (`api/src/services/search.ts`): categorías, órdenes, eventos, lugares, personas y documentos (los confidenciales, solo para quien puede verlos) desde un índice en memoria por empresa (se rehace cuando la empresa cambia algo, o al minuto), e ítems por comienzo de código directo en la base con el índice `Item_company_code_search_idx` (migración 012). El motor (`searchEngine`, igual en API y front) es un índice invertido por forma fonética en castellano (b/v, c/s/z, h, tildes, plurales), tolera errores de tipeo y expande sinónimos del rubro (cajón → baúl, case, rack). Cada persona ve solo lo que su rol y su plan permiten. Los resultados abren la pantalla con `?accion=`, `?buscar=`, `?categoria=` o `?ver=` (`useUrlParams`).
 
 ## Auditoría
 
 Panel **Auditoría** (solo superadmin, con todas las empresas; se filtra por empresa). Registra ingresos con IP y dispositivo, intentos fallidos, salidas, acciones de seguridad, cambios y documentos abiertos (`api/src/services/audit.ts`). Nunca guarda contraseñas ni cuerpos de pedidos. Se conserva `AUDIT_RETENTION_DAYS` días (365 por defecto). El equipo muestra el último ingreso de cada persona.
 
-## Planos y recibos: visor
+## Documentos
 
-Ver un plano o un recibo abre un visor dentro de la app (`front/src/components/FileViewer.jsx`) con el avance de la descarga. En la computadora el PDF usa el visor del navegador; en el celular se dibuja con pdf.js, que se descarga solo cuando hace falta. Lo abierto queda en memoria durante la sesión.
+La sección *Planos* pasó a llamarse **Documentos** (ruta `/documents`; `/blueprints` redirige). En la API y la base
+siguen siendo `Blueprint` / `/blueprints`. Un documento puede ser general, de un evento (`eventId`) o de una orden
+puntual (`serviceOrderId`, y entonces también el `eventId` de esa orden). `GET /blueprints?event=` trae todos los del
+evento; `?order=` los del evento en general más los de esa orden. Los **confidenciales** (`confidential`) los ven el
+administrador, quien los subió y los roles con el permiso `confidentialDocs.read`; para el resto no existen (lista,
+descarga, edición y buscador). Migración 014.
+
+## Documentos y recibos: visor
+
+Ver un documento o un recibo abre un visor dentro de la app (`front/src/components/FileViewer.jsx`) con el avance de la descarga. En la computadora el PDF usa el visor del navegador; en el celular se dibuja con pdf.js, que se descarga solo cuando hace falta. Lo abierto queda en memoria durante la sesión.
 
 ## Si la app se rompe o sale una versión nueva
 

@@ -8,7 +8,7 @@ import { BRAND } from '../theme';
 
 /** Qué hace cada módulo (para las pantallas de candado y "Pronto"). */
 const PITCH = {
-  blueprints: 'Subí los planos de cada salón o evento (PDF, imagen o AutoCAD) y que todo el equipo los tenga en el celular.',
+  blueprints: 'Subí los planos y documentos de cada salón, evento u orden (PDF, imagen o AutoCAD) y que el equipo los tenga en el celular. Los confidenciales los ve solo quien tiene permiso.',
   payroll: 'Cargá los recibos de sueldo en PDF y que cada persona los vea y los firme en conformidad desde su usuario.',
   eventTools: 'Duplicá un evento con todo su material y pasá el material de un evento que terminó directo al siguiente.',
   stageOwners: 'Asigná un responsable para logística y otro para la recepción: cada uno avanza su etapa.',

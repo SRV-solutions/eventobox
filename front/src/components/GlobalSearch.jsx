@@ -26,7 +26,7 @@ import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import EventOutlined from '@mui/icons-material/EventOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import PersonOutline from '@mui/icons-material/PersonOutline';
-import ArchitectureOutlined from '@mui/icons-material/ArchitectureOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import KeyboardReturn from '@mui/icons-material/KeyboardReturn';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -40,7 +40,7 @@ const GROUPS = [
   { kind: 'event', label: 'Eventos', icon: EventOutlined },
   { kind: 'location', label: 'Lugares', icon: PlaceOutlined },
   { kind: 'person', label: 'Personas', icon: PersonOutline },
-  { kind: 'blueprint', label: 'Planos', icon: ArchitectureOutlined },
+  { kind: 'blueprint', label: 'Documentos', icon: DescriptionOutlined },
 ];
 const PER_GROUP = 5;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');

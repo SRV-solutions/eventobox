@@ -5,8 +5,12 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   FormControlLabel,
   Grid,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
@@ -14,12 +18,15 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import Close from '@mui/icons-material/Close';
 import FormDialog from '../../components/FormDialog';
 import { EmptyState, ErrorState, Loading, PageHeader, StatusChip } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +36,7 @@ import { useUrlParams } from '../../hooks/useUrlParams';
 import { api, errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import EventDialog from '../orders/EventDialog';
+import { DocumentsPanel } from '../blueprints/documents';
 
 const isPast = (e) => new Date(e.dateEvent) < new Date(new Date().toDateString());
 
@@ -89,9 +97,28 @@ const DuplicateDialog = ({ event, onClose, onDone }) => {
   );
 };
 
+/** Documentos del evento (también los de sus órdenes), con el botón para subir uno que ya queda ligado. */
+const EventDocumentsDialog = ({ event, onClose }) => {
+  const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'));
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth fullScreen={fullScreen}>
+      <DialogTitle sx={{ pr: 6 }}>
+        {event.eventName}
+        <IconButton onClick={onClose} aria-label="Cerrar" sx={{ position: 'absolute', right: 12, top: 12 }}>
+          <Close />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <DocumentsPanel eventId={event.id} columns={{ xs: 12, sm: 6 }} emptyHint="Subí el plano del salón, el cronograma o lo que necesite el equipo para este evento." />
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const EventsPage = () => {
   const navigate = useNavigate();
-  const { can, hasFeature } = useAuth();
+  const { can, hasFeature, inDevelopment } = useAuth();
+  const [documentsOf, setDocumentsOf] = useState(null);
   const [search, setSearch] = useState('');
   const [when, setWhen] = useState('upcoming');
   const [editing, setEditing] = useState(null); // evento o {} para crear
@@ -112,6 +139,7 @@ const EventsPage = () => {
   const canEdit = can('events', 'update');
   const canCreate = can('events', 'create');
   const canDuplicate = hasFeature('eventTools');
+  const canDocuments = can('blueprints', 'read') && hasFeature('blueprints') && !inDevelopment('blueprints');
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -217,6 +245,11 @@ const EventsPage = () => {
                         </span>
                       </Tooltip>
                     ))}
+                  {canDocuments && (
+                    <Button size="small" startIcon={<DescriptionOutlined />} onClick={() => setDocumentsOf(e)}>
+                      Documentos
+                    </Button>
+                  )}
                   {canCreate && !e.ServiceOrders?.length && (
                     <Button size="small" component={RouterLink} to={`/service-orders/new?event=${e.id}`}>
                       Crear orden
@@ -239,6 +272,7 @@ const EventsPage = () => {
           reload();
         }}
       />
+      {documentsOf && <EventDocumentsDialog event={documentsOf} onClose={() => setDocumentsOf(null)} />}
       {duplicating && (
         <DuplicateDialog
           event={duplicating}

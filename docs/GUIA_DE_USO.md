@@ -30,9 +30,9 @@ Arriba a la derecha, o con **Ctrl + K** (⌘ + K en Mac). Sirve para llegar a cu
 dónde está:
 
 - **Pantallas y acciones**: "crear un nuevo ítem" abre *Agregar ítems al stock*; "cambiar contraseña",
-  "subir plano", "agregar persona" o "roles" llevan a esa acción.
+  "subir documento", "agregar persona" o "roles" llevan a esa acción.
 - **Datos de la empresa**: ítems por código, categorías, órdenes por número o por evento, eventos,
-  lugares, personas y planos.
+  lugares, personas y documentos.
 - **Entiende errores y otras palabras**: "vaul" o "boul" encuentran *baúl*; "cajón", "case" o "rack"
   también; "parlante" encuentra bafles.
 - Cada persona ve solo lo que su rol le permite.
@@ -94,14 +94,29 @@ Cada unidad física es un **ítem** con un código único; el comienzo del códi
   dentro de otro.
 - **Categorías**: código, nombre, tipo, unidad, valor y peso. Desactivar una categoría desactiva sus ítems.
 
-## Planos (Profesional y Empresa)
+## Documentos (Profesional y Empresa)
 
-![Visor de planos](img/visor-plano.jpg)
+![Visor de documentos](img/visor-plano.jpg)
 
-- **Ver** abre el plano al instante dentro de la app, con el avance en porcentaje mientras baja. Las
+Antes se llamaba *Planos*. Cada documento (PDF, imagen o DWG, hasta 25 MB) puede ser:
+
+- **General**: sin evento, por ejemplo el plano del depósito.
+- **De un evento**: el plano del salón, el cronograma… Se ve también en la ficha de cada orden de ese evento.
+- **De una orden puntual**: un remito o la lista de un proveedor. Se ve en esa orden y en su evento, pero no en
+  las otras órdenes del mismo evento.
+
+Se suben desde **Documentos**, desde la ficha de la orden (abajo del material) o con el botón **Documentos** de
+cada evento; desde la orden o el evento ya quedan ligados. El evento, la orden y el título se pueden cambiar
+después con el lápiz.
+
+**Confidencial**: al subirlo (o al editarlo) se marca *Confidencial*. Lo ven solo el administrador, quien lo subió
+y los roles que tienen el permiso **Documentos confidenciales** (Equipo → Roles). Para el resto no aparece en
+ningún lado, ni en el buscador.
+
+- **Ver** abre el documento al instante dentro de la app, con el avance en porcentaje mientras baja. Las
   imágenes tienen zoom; en la computadora el PDF usa el visor del navegador y en el celular se muestra
   página por página.
-- **Descargar** muestra el avance en el botón de ese plano; los demás siguen disponibles.
+- **Descargar** muestra el avance en el botón de ese documento; los demás siguen disponibles.
 - Lo ya abierto queda en memoria durante la sesión: volver a abrirlo es instantáneo.
 
 ## Check-in / out (Empresa)

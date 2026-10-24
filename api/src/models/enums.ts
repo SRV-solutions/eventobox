@@ -12,7 +12,10 @@ export enum Entity {
   ITEMS = 'items',
   EVENTS = 'events',
   LOCATIONS = 'locations',
+  /** Documentos (antes "planos"). */
   BLUEPRINTS = 'blueprints',
+  /** Ver los documentos marcados como confidenciales (solo tiene "read"). */
+  CONFIDENTIAL_DOCS = 'confidentialDocs',
   PAYROLL = 'payroll',
   CHECKIN = 'checkin',
   REPORTS = 'reports',

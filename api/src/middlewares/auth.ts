@@ -85,6 +85,9 @@ export const requireFeature = (feature: Feature) => (req: Request, _res: Respons
 export const hasPermission = (user: AuthUser | undefined, entity: Entity, action: Action) =>
   !!user?.permissions.some((p) => p.entity === entity && p.action === action);
 
+/** Documentos confidenciales: el administrador y los roles con ese permiso (quien lo subió también, ver blueprintController). */
+export const canSeeConfidentialDocs = (user: AuthUser | undefined) => !!user?.isAdmin || hasPermission(user, Entity.CONFIDENTIAL_DOCS, Action.READ);
+
 /** Exige pertenecer a una empresa con la suscripción vigente (o en período de gracia). */
 export const requireCompany = (req: Request, _res: Response, next: NextFunction) => {
   const user = req.user!;

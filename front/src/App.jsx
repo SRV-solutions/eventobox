@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import RequireAuth from './components/RequireAuth';
 import { Loading } from './components/ui';
@@ -51,7 +51,9 @@ const App = () => (
       {/* Ruta vieja, por si quedaron enlaces guardados */}
       <Route path="service-orders/:id/items" element={<LegacyOrderRedirect />} />
       <Route path="events" element={guard(<EventsPage />, ['events', 'read'])} />
-      <Route path="blueprints" element={guard(<BlueprintsPage />, ['blueprints', 'read'], { feature: 'blueprints' })} />
+      <Route path="documents" element={guard(<BlueprintsPage />, ['blueprints', 'read'], { feature: 'blueprints' })} />
+      {/* "Planos" pasó a llamarse "Documentos": la ruta vieja sigue andando (con sus ?buscar=, ?accion=). */}
+      <Route path="blueprints" element={<BlueprintsRedirect />} />
       <Route path="payroll" element={guard(<PayrollPage />, ['payroll', 'read'], { feature: 'payroll' })} />
       <Route path="staff" element={<Navigate to="/payroll" replace />} />
       <Route path="my-payslips" element={guard(<MyPayslipsPage />, undefined, { feature: 'payroll' })} />
@@ -73,6 +75,11 @@ const App = () => (
     </Route>
   </Routes>
 );
+
+const BlueprintsRedirect = () => {
+  const { search } = useLocation();
+  return <Navigate to={`/documents${search}`} replace />;
+};
 
 const LegacyOrderRedirect = () => {
   const { id } = useParams();

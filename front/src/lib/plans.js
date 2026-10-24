@@ -6,7 +6,7 @@ export const FEATURE_LABELS = {
   csvImport: 'Importación de stock por CSV',
   eventTools: 'Duplicar eventos y pasar material entre eventos',
   stageOwners: 'Responsables por etapa de cada orden',
-  blueprints: 'Planos compartidos con el equipo',
+  blueprints: 'Documentos y planos compartidos con el equipo',
   payroll: 'Personal y recibos de sueldo digitales',
   checkin: 'Check-in y check-out de material en el evento',
   reports: 'Reportes y estadísticas de uso del stock',
