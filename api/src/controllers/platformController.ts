@@ -8,6 +8,8 @@ import { checkArca, isArcaConfigured } from '../services/arca';
 import { confirmPayment, invoicePayment, registerManualPayment } from '../services/billing';
 import { chargesSummary, currentChargesByCompany, prepareCompanyCharge, prepareMonthlyCharges } from '../services/charges';
 import { getBillingSettings, saveBillingSettings } from '../services/settings';
+import { platformAnalytics } from '../services/analytics';
+import { createDemoCompany } from '../services/demo';
 import { getBlueRate, usdToArs } from '../services/dollar';
 import { button, details, isEmailConfigured, paragraph, sendEmail, sendEmailResult } from '../services/email';
 import { cloneTemplateRoles } from '../services/roles';
@@ -26,7 +28,9 @@ const withState = (company: Company) => ({ ...company.toJSON(), subscription: su
 
 /** Resumen de la plataforma: empresas, ingresos y estado de las integraciones. */
 export const overview = async (_req: Request, res: Response) => {
-  const companies = await Company.findAll();
+  const all = await Company.findAll();
+  // Las empresas DEMO no cuentan en el resumen (empresas, estados ni ingresos).
+  const companies = all.filter((c) => !c.isDemo);
   const states = companies.map((c) => subscriptionState(c).state);
   const rate = await getBlueRate().catch(() => null);
   const mrrUsd = companies.filter((c, i) => c.status === 'active' && states[i] !== 'blocked').reduce((s, c) => s + effectivePlan(c).priceUsd, 0);
@@ -42,6 +46,7 @@ export const overview = async (_req: Request, res: Response) => {
     charges,
     billingSettings,
     companies: companies.length,
+    demoCompanies: all.length - companies.length,
     byState: { active: 0, grace: 0, blocked: 0, suspended: 0, ...Object.fromEntries(['active', 'grace', 'blocked', 'suspended'].map((s) => [s, states.filter((x) => x === s).length])) },
     mrrUsd,
     mrrArs: rate ? usdToArs(mrrUsd, rate.sell) : null,
@@ -176,8 +181,8 @@ export const updateCompany = async (req: Request, res: Response) => {
     updates.paidUntil = req.body.paidUntil;
   }
   // Desbloqueo manual: entra hasta ese día sin registrar pago, sin factura y sin mails. `null` lo quita.
-  if (req.body.accessUntil !== undefined) {
-    const until = req.body.accessUntil;
+  if (req.body.accessUntil !== undefined && req.body.accessUntil !== company.accessUntil) {
+    const until = req.body.accessUntil || null;
     if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < todayAR())) {
       throw new HttpError(400, 'Elegí una fecha de hoy en adelante.', { accessUntil: 'De hoy en adelante.' });
     }
@@ -217,6 +222,17 @@ export const getSettings = async (_req: Request, res: Response) => {
 
 export const updateSettings = async (req: Request, res: Response) => {
   res.json(await saveBillingSettings(req.body ?? {}, req.user!.id));
+};
+
+/** Analíticas de la plataforma (Panel SRV → Analíticas). */
+export const analytics = async (req: Request, res: Response) => {
+  res.json(await platformAnalytics({ days: Number(req.query.days) || 30, includeDemo: req.query.demo === '1' }));
+};
+
+/** Crea una empresa DEMO con datos de prueba. No manda mails: devuelve el usuario y la contraseña del admin. */
+export const createDemo = async (_req: Request, res: Response) => {
+  const result = await createDemoCompany();
+  res.status(201).json({ ...withState(result.company), login: result.login, team: result.team, counts: result.counts });
 };
 
 /** Prueba la conexión con ARCA (certificado, login y punto de venta) sin emitir nada. */

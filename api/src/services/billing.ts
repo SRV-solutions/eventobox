@@ -25,6 +25,7 @@ export const quoteFor = async (company: Company) => {
 /** Crea (o reutiliza) el pago pendiente del próximo mes y devuelve el link de Mercado Pago. */
 export const startCheckout = async (company: Company) => {
   if (!isMercadoPagoConfigured()) throw new HttpError(503, 'El cobro con Mercado Pago todavía no está habilitado. Contactá a SRV.');
+  if (company.isDemo) throw new HttpError(409, 'Es una empresa demo: no se paga.');
   const quote = await quoteFor(company);
 
   // Si ya está armado el cobro del mes (y su factura), se paga ese: mismo monto que la factura.
@@ -86,6 +87,7 @@ const approve = async (payment: Payment, data: { mpPaymentId?: string; paidAt?: 
 export const invoicePayment = async (paymentId: number) => {
   const payment = await Payment.findByPk(paymentId, { include: [Company, Invoice] });
   if (!payment || !payment.Company) throw new HttpError(404, 'Pago no encontrado.');
+  if (payment.Company.isDemo) throw new HttpError(409, 'Las empresas demo no se facturan.');
   // El cargo del mes por transferencia se factura el día que se arma, antes de cobrarlo.
   const invoiceable = payment.status === 'approved' || (payment.status === 'pending' && payment.method === 'transfer');
   if (!invoiceable) throw new HttpError(409, 'Solo se factura un pago aprobado o el cobro del mes pendiente.');
@@ -174,8 +176,9 @@ const companyRecipients = async (company: Company) => {
  * Devuelve a quién se mandó, para mostrarlo en el panel.
  */
 export const sendBillingEmail = async (company: Company, mail: { subject: string; title: string; body: string }) => {
-  const settings = await getBillingSettings();
   const sent: { company: string[]; srv: string | null } = { company: [], srv: null };
+  if (company.isDemo) return sent; // Las empresas demo nunca reciben (ni generan) mails de cobros.
+  const settings = await getBillingSettings();
   if (settings.notifyCompanies) {
     const to = await companyRecipients(company);
     if (to.length && (await sendEmail({ ...mail, to }))) sent.company = to;
@@ -231,6 +234,7 @@ export const confirmPayment = async (paymentId: number, opts: { invoice: boolean
 
 /** Pago registrado a mano por SRV (transferencia, efectivo…). Se aprueba en el acto. */
 export const registerManualPayment = async (company: Company, opts: { invoice: boolean }) => {
+  if (company.isDemo) throw new HttpError(409, 'Las empresas demo no registran pagos ni se facturan.');
   // Si el cobro del mes ya está armado (y facturado), el pago es ese: mismo monto que la factura.
   const charge = await Payment.findOne({ where: { companyId: company.id, period: nextPeriod(company).period, method: 'transfer', status: 'pending' } });
   if (charge) return confirmPayment(charge.id, opts);

@@ -17,6 +17,7 @@ import contrasenaTemporal from './migrations/013_contrasena_temporal';
 import documentos from './migrations/014_documentos';
 import cobroMensual from './migrations/015_cobro_mensual';
 import accesoManual from './migrations/016_acceso_manual';
+import empresasDemo from './migrations/017_empresas_demo';
 
 export interface Migration {
   name: string;
@@ -24,7 +25,7 @@ export interface Migration {
 }
 
 /** Orden de aplicación. Nunca se edita una migración ya aplicada: se agrega una nueva. */
-const MIGRATIONS: Migration[] = [baseline, multiempresa, archivosYAvisos, planesYModulos, personalEsUsuario, accesoDelEquipo, rolesPorEmpresa, checkinReportesPermisos, acuerdosEspeciales, dni, loginPorQr, auditoria, buscador, contrasenaTemporal, documentos, cobroMensual, accesoManual];
+const MIGRATIONS: Migration[] = [baseline, multiempresa, archivosYAvisos, planesYModulos, personalEsUsuario, accesoDelEquipo, rolesPorEmpresa, checkinReportesPermisos, acuerdosEspeciales, dni, loginPorQr, auditoria, buscador, contrasenaTemporal, documentos, cobroMensual, accesoManual, empresasDemo];
 
 const run = (sql: string, t: Transaction) => sequelize.query(sql, { transaction: t });
 export const sql = run;

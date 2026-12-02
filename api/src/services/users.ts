@@ -95,9 +95,10 @@ export const sendAccessEmail = (
  * Si el mail no sale y la contraseña la generó el sistema, se la devuelve para que la pase por otro medio.
  */
 export const deliverTemporaryPassword = async (user: User, password: string, { generated, isNew }: { generated: boolean; isNew: boolean }) => {
-  const company = user.companyId ? await Company.findByPk(user.companyId, { attributes: ['name'] }) : null;
-  const mailed = user.email ? await sendAccessEmail(user, password, { companyName: company?.name, isNew, link: await createMailLoginLink(user.id) }) : false;
-  const why = user.email ? 'No se pudo mandar el mail' : 'No tiene email cargado';
+  const company = user.companyId ? await Company.findByPk(user.companyId, { attributes: ['name', 'isDemo'] }) : null;
+  // En una empresa demo no sale ningún mail: la contraseña se muestra en pantalla.
+  const mailed = user.email && !company?.isDemo ? await sendAccessEmail(user, password, { companyName: company?.name, isNew, link: await createMailLoginLink(user.id) }) : false;
+  const why = company?.isDemo ? 'Empresa demo, no se mandan mails' : user.email ? 'No se pudo mandar el mail' : 'No tiene email cargado';
   return {
     mailed,
     note: mailed

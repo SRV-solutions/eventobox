@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppBar,
   Box,
+  ButtonBase,
   Chip,
+  Collapse,
   Divider,
   Drawer,
   IconButton,
@@ -27,6 +29,7 @@ import Logout from '@mui/icons-material/Logout';
 import BugReportOutlined from '@mui/icons-material/BugReportOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import PhoneIphoneOutlined from '@mui/icons-material/PhoneIphoneOutlined';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import { useAuth } from '../context/AuthContext';
 import { useColorMode } from '../context/ColorModeContext';
 import { userName } from '../lib/format';
@@ -35,7 +38,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import FeedbackDialog from './FeedbackDialog';
 import GlobalSearch from './GlobalSearch';
 import InstallDialog from './InstallDialog';
-import { NAV, visibleNav } from './nav';
+import { FLAT_NAV_MAX, NAV, NAV_GROUPS, visibleNav } from './nav';
 import SubscriptionBanner from './SubscriptionBanner';
 import UserAvatar from './UserAvatar';
 
@@ -76,30 +79,100 @@ const SidebarHeader = ({ company, isAdmin, onNavigate }) => {
   );
 };
 
+// Qué categorías del menú están abiertas (se recuerda en este navegador).
+const NAV_GROUPS_KEY = 'eventbox.navGroups';
+const readOpenGroups = () => {
+  try {
+    return JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) ?? '{"operacion":true}');
+  } catch {
+    return { operacion: true };
+  }
+};
+
+const isOnItem = (item, pathname) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`));
+
 const SidebarContent = ({ onNavigate, onInstall }) => {
   const auth = useAuth();
+  const location = useLocation();
   const items = visibleNav(auth);
+  const [openGroups, setOpenGroups] = useState(readOpenGroups);
+
+  const setGroup = useCallback((key, open) => {
+    setOpenGroups((prev) => {
+      if (!!prev[key] === open) return prev;
+      const next = { ...prev, [key]: open };
+      try {
+        localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* sin almacenamiento: dura lo que dura la pestaña */
+      }
+      return next;
+    });
+  }, []);
+
+  // La categoría de la pantalla actual siempre queda abierta.
+  const activeGroup = items.find((i) => i.group && isOnItem(i, location.pathname))?.group ?? null;
+  useEffect(() => {
+    if (activeGroup) setGroup(activeGroup, true);
+  }, [activeGroup, setGroup]);
+
+  const grouped = items.length > FLAT_NAV_MAX;
+  const link = ({ to, label, icon: Icon, end, locked, soon }) => (
+    <ListItemButton key={to} component={NavLink} to={to} end={end} onClick={onNavigate} sx={locked ? { color: 'text.disabled' } : undefined}>
+      <ListItemIcon sx={{ minWidth: 38, color: locked ? 'text.disabled' : undefined }}>
+        <Icon fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary={label} primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
+      {locked && <LockOutlined sx={{ fontSize: 15 }} titleAccess="No incluido en tu plan" />}
+      {soon && <Chip label="Pronto" size="small" color="secondary" sx={{ height: 18, fontSize: 10 }} />}
+    </ListItemButton>
+  );
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', p: 1.5 }}>
       <SidebarHeader company={auth.company} isAdmin={auth.isAdmin} onNavigate={onNavigate} />
-      <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        {items.map(({ to, label, icon: Icon, end, section, locked, soon }, i) => (
-          <Box key={to}>
-            {section && items[i - 1]?.section !== section && (
-              <Typography variant="overline" color="text.disabled" component="div" sx={{ px: 1.5, pt: 2, pb: 0.5, lineHeight: 1.5 }}>
-                {section}
-              </Typography>
-            )}
-            <ListItemButton component={NavLink} to={to} end={end} onClick={onNavigate} sx={locked ? { color: 'text.disabled' } : undefined}>
-              <ListItemIcon sx={{ minWidth: 38, color: locked ? 'text.disabled' : undefined }}>
-                <Icon fontSize="small" />
-              </ListItemIcon>
-              <ListItemText primary={label} primaryTypographyProps={{ fontWeight: 600, fontSize: 14 }} />
-              {locked && <LockOutlined sx={{ fontSize: 15 }} titleAccess="No incluido en tu plan" />}
-              {soon && <Chip label="Pronto" size="small" color="secondary" sx={{ height: 18, fontSize: 10 }} />}
-            </ListItemButton>
-          </Box>
-        ))}
+      <List disablePadding sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, overflowY: 'auto', minHeight: 0 }}>
+        {!grouped && items.map(link)}
+        {grouped && (
+          <>
+            {items.filter((i) => !i.group).map(link)}
+            {groups.map((g) => {
+              const open = !!openGroups[g.key];
+              const active = g.key === activeGroup;
+              return (
+                <Box key={g.key} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                  <ButtonBase
+                    onClick={() => setGroup(g.key, !open)}
+                    aria-expanded={open}
+                    sx={{
+                      justifyContent: 'flex-start',
+                      gap: 1,
+                      width: '100%',
+                      px: 1.5,
+                      pt: 1.25,
+                      pb: 0.75,
+                      mt: 0.5,
+                      borderRadius: 2,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: active && !open ? 'primary.main' : 'text.disabled',
+                      '&:hover': { bgcolor: 'action.hover', color: 'text.secondary' },
+                    }}
+                  >
+                    <span>{g.label}</span>
+                    <ExpandMore sx={{ ml: 'auto', fontSize: 17, transition: 'transform .15s', transform: open ? 'rotate(180deg)' : 'none' }} />
+                  </ButtonBase>
+                  <Collapse in={open} timeout={150} unmountOnExit>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>{g.items.map(link)}</Box>
+                  </Collapse>
+                </Box>
+              );
+            })}
+          </>
+        )}
       </List>
       <Box sx={{ mt: 'auto', px: 1, pt: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
         <ListItemButton onClick={onInstall} sx={{ borderRadius: 2, py: 0.75 }}>

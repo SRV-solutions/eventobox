@@ -21,6 +21,7 @@ const BillingPage = lazyPage(() => import('./pages/billing/BillingPage'));
 const PlatformPage = lazyPage(() => import('./pages/platform/PlatformPage'));
 const PlatformCompanyPage = lazyPage(() => import('./pages/platform/PlatformCompanyPage'));
 const FeedbackPage = lazyPage(() => import('./pages/platform/FeedbackPage'));
+const AnalyticsPage = lazyPage(() => import('./pages/platform/AnalyticsPage'));
 const EventsPage = lazyPage(() => import('./pages/events/EventsPage'));
 const BlueprintsPage = lazyPage(() => import('./pages/blueprints/BlueprintsPage'));
 const PayrollPage = lazyPage(() => import('./pages/payroll/PayrollPage'));
@@ -71,6 +72,7 @@ const App = () => (
       <Route path="platform" element={guard(<PlatformPage />, undefined, { superAdmin: true })} />
       <Route path="platform/companies/:id" element={guard(<PlatformCompanyPage />, undefined, { superAdmin: true })} />
       <Route path="platform/feedback" element={guard(<FeedbackPage />, undefined, { superAdmin: true })} />
+      <Route path="analytics" element={guard(<AnalyticsPage />, undefined, { superAdmin: true })} />
       <Route path="*" element={<NotFoundPage />} />
     </Route>
   </Routes>

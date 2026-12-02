@@ -198,6 +198,8 @@ router.post('/platform/charges/run', superAdmin, h(platform.runCharges));
 router.post('/platform/companies/:id/charges', superAdmin, h(platform.prepareCharge));
 router.post('/platform/payments/:paymentId/approve', superAdmin, h(platform.approvePayment));
 router.post('/platform/arca-test', superAdmin, h(platform.testArca));
+router.get('/platform/analytics', superAdmin, h(platform.analytics));
+router.post('/platform/demo-companies', superAdmin, h(platform.createDemo));
 router.post('/platform/users/:id/reset-password', superAdmin, h(platform.resetUserPassword));
 router.post('/platform/email-test', superAdmin, h(platform.testEmail));
 router.get('/platform/feedback', superAdmin, h(feedback.listFeedback));

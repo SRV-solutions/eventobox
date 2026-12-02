@@ -4,6 +4,10 @@ import {
   Alert,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Grid,
   MenuItem,
   Paper,
@@ -20,6 +24,9 @@ import {
 import Add from '@mui/icons-material/Add';
 import BugReportOutlined from '@mui/icons-material/BugReportOutlined';
 import MailOutlined from '@mui/icons-material/MailOutlined';
+import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
+import QueryStatsOutlined from '@mui/icons-material/QueryStatsOutlined';
+import ScienceOutlined from '@mui/icons-material/ScienceOutlined';
 import FormDialog from '../../components/FormDialog';
 import { PLAN_OPTIONS } from '../../lib/plans';
 import PasswordField from '../../components/PasswordField';
@@ -202,10 +209,82 @@ const ChargeChip = ({ charge }) => {
   );
 };
 
+/** Usuario y contraseña de la empresa demo recién creada (se muestran una sola vez; no sale ningún mail). */
+const DemoCreatedDialog = ({ demo, onClose, onOpen }) => {
+  const { notify } = useFeedback();
+  const copy = (text) => navigator.clipboard?.writeText(text).then(() => notify('Copiado.'));
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{demo.name}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={1.5}>
+          <Typography variant="body2" color="text.secondary">
+            Lista para probar: {demo.counts.items} ítems en {demo.counts.categories} categorías, {demo.counts.events} eventos, {demo.counts.orders} órdenes en todas las etapas y{' '}
+            {demo.counts.users} personas. No se cobra, no se factura y no manda mails.
+          </Typography>
+          <Alert severity="info">Guardá la contraseña: no se vuelve a mostrar. Si la perdés, la blanqueás desde la ficha de la empresa.</Alert>
+          {[
+            ['Usuario (administrador)', demo.login.username],
+            ['Contraseña', demo.login.password],
+          ].map(([label, value]) => (
+            <Stack key={label} direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+              <div>
+                <Typography variant="caption" color="text.secondary">
+                  {label}
+                </Typography>
+                <Typography sx={{ fontWeight: 800, fontFamily: 'ui-monospace, monospace' }}>{value}</Typography>
+              </div>
+              <Button size="small" startIcon={<ContentCopyOutlined />} onClick={() => copy(value)}>
+                Copiar
+              </Button>
+            </Stack>
+          ))}
+          {demo.team.length > 0 && (
+            <Typography variant="caption" color="text.secondary">
+              Con la misma contraseña también entran: {demo.team.join(', ')} (cada uno con su rol).
+            </Typography>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} color="inherit">
+          Cerrar
+        </Button>
+        <Button variant="contained" onClick={onOpen}>
+          Ver la empresa
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
 const PlatformPage = () => {
   const navigate = useNavigate();
+  const { notify, confirm } = useFeedback();
   const [creating, setCreating] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
+  const [demo, setDemo] = useState(null);
+  const [creatingDemo, setCreatingDemo] = useState(false);
+
+  const createDemo = async () => {
+    const ok = await confirm({
+      title: 'Crear empresa demo',
+      message:
+        'Se crea una empresa de prueba con inventario, contenedores, eventos, órdenes en todas las etapas, equipo y fichajes. Queda marcada DEMO: no se cobra, no se factura en ARCA, no manda ningún mail y no cuenta en los ingresos.',
+      confirmLabel: 'Crear demo',
+    });
+    if (!ok) return;
+    setCreatingDemo(true);
+    try {
+      const { data: created } = await api.post('/platform/demo-companies');
+      setDemo(created);
+      reload();
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    } finally {
+      setCreatingDemo(false);
+    }
+  };
   const { data, loading, error, reload } = useLoader(async () => {
     const [overview, companies] = await Promise.all([api.get('/platform/overview').then((r) => r.data), api.get('/platform/companies').then((r) => r.data)]);
     return { overview, companies };
@@ -223,8 +302,14 @@ const PlatformPage = () => {
         subtitle="Empresas que usan Event Box, sus suscripciones y la facturación."
         actions={
           <>
+            <Button variant="outlined" startIcon={<QueryStatsOutlined />} onClick={() => navigate('/analytics')}>
+              Analíticas
+            </Button>
             <Button variant="outlined" startIcon={<BugReportOutlined />} onClick={() => navigate('/platform/feedback')}>
               Reportes{overview.openFeedback ? ` (${overview.openFeedback})` : ''}
+            </Button>
+            <Button variant="outlined" color="secondary" startIcon={<ScienceOutlined />} onClick={createDemo} disabled={creatingDemo}>
+              {creatingDemo ? 'Creando demo…' : 'Crear empresa demo'}
             </Button>
             <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>
               Nueva empresa
@@ -235,7 +320,11 @@ const PlatformPage = () => {
 
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid item xs={6} md={3}>
-          <StatTile label="Empresas" value={overview.companies} hint={`${overview.byState.active} al día · ${overview.byState.grace} en gracia`} />
+          <StatTile
+            label="Empresas"
+            value={overview.companies}
+            hint={`${overview.byState.active} al día · ${overview.byState.grace} en gracia${overview.demoCompanies ? ` · ${overview.demoCompanies} demo aparte` : ''}`}
+          />
         </Grid>
         <Grid item xs={6} md={3}>
           <StatTile label="Bloqueadas / suspendidas" value={overview.byState.blocked + overview.byState.suspended} accent={overview.byState.blocked ? BRAND.orange : undefined} />
@@ -293,11 +382,14 @@ const PlatformPage = () => {
             {companies.map((c) => (
               <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/platform/companies/${c.id}`)}>
                 <TableCell>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {c.name}
-                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {c.name}
+                    </Typography>
+                    {c.isDemo && <Chip size="small" label="DEMO" variant="outlined" color="secondary" />}
+                  </Stack>
                   <Typography variant="caption" color="text.secondary">
-                    {c.cuit ? `CUIT ${c.cuit}` : 'Sin CUIT'}
+                    {c.isDemo ? 'Empresa de prueba: sin cobros ni mails' : c.cuit ? `CUIT ${c.cuit}` : 'Sin CUIT'}
                   </Typography>
                 </TableCell>
                 <TableCell>
@@ -324,6 +416,7 @@ const PlatformPage = () => {
         {!companies.length && <EmptyState title="Todavía no hay empresas" description="Creá la primera con su administrador." />}
       </TableContainer>
 
+      {demo && <DemoCreatedDialog demo={demo} onClose={() => setDemo(null)} onOpen={() => navigate(`/platform/companies/${demo.id}`)} />}
       <NewCompanyDialog
         open={creating}
         onClose={() => setCreating(false)}

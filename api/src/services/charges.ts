@@ -29,14 +29,16 @@ const fmtArs = (n: number | string) => `$ ${Number(n).toLocaleString('es-AR', { 
 
 /** Por qué una empresa no recibe el cobro del mes (null = sí lo recibe). `force` lo arma aunque esté en prueba o bloqueada. */
 export const chargeSkipReason = (company: Company, period: string, force = false): string | null => {
+  if (company.isDemo) return 'Empresa demo (no se cobra)';
   if (company.status === 'suspended') return 'Suspendida';
   if (company.paidUntil && company.paidUntil >= monthEnd(period)) return 'El mes ya está pago';
   if (effectivePlan(company).priceUsd <= 0) return 'Sin cargo (acuerdo especial a USD 0)';
   if (force) return null;
   if (company.paidUntil && company.paidUntil >= todayAR()) return `En prueba / cubierta hasta el ${fmtDate(company.paidUntil)}`;
+  const sub = subscriptionState(company);
   // Desbloqueada a mano: SRV decide cuándo cobrarle (con "Armar cobro" en su ficha).
-  if (company.accessUntil && company.accessUntil >= todayAR()) return `Desbloqueada a mano hasta el ${fmtDate(company.accessUntil)}`;
-  if (subscriptionState(company).state === 'blocked') return 'Bloqueada por falta de pago';
+  if (sub.manualUntil) return `Desbloqueada a mano hasta el ${fmtDate(sub.manualUntil)}`;
+  if (sub.state === 'blocked') return 'Bloqueada por falta de pago';
   return null;
 };
 

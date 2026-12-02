@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { env } from '../config/env';
 import { tenant } from '../middlewares/auth';
-import { Employee, Payslip, User } from '../models';
+import { Company, Employee, Payslip, User } from '../models';
 import { hasLogin } from '../models/User';
 import { PAYSLIP_KINDS } from '../models/Payslip';
 import { button, details, paragraph, sendEmail } from '../services/email';
@@ -88,8 +88,9 @@ export const uploadPayslip = async (req: Request, res: Response) => {
     await Payslip.create(data);
   }
 
-  // Quien no entra a la app firma en papel: no se le manda el link.
-  if (user.email && hasLogin(user)) {
+  // Quien no entra a la app firma en papel: no se le manda el link. En una empresa demo no sale ningún mail.
+  const isDemo = !!(await Company.findByPk(companyId, { attributes: ['isDemo'] }))?.isDemo;
+  if (user.email && hasLogin(user) && !isDemo) {
     void sendEmail({
       to: user.email,
       subject: `Tu recibo de ${periodLabel(period)} está disponible`,

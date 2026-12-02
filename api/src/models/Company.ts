@@ -26,6 +26,8 @@ class Company extends Model {
   declare paidUntil: string | null;
   /** Desbloqueo manual de SRV: entra hasta este día aunque no haya pagado (no da el mes por pago). */
   declare accessUntil: string | null;
+  /** Empresa DEMO para probar: sin cobros, sin facturas, sin mails de cobro y fuera de las métricas de ingresos. */
+  declare isDemo: boolean;
   /** Acuerdo especial de SRV (ver services/plan.ts): precio, módulos y límites propios por un período. */
   declare dealFrom: string | null;
   declare dealUntil: string | null;
@@ -54,6 +56,7 @@ Company.init(
     monthlyPriceUsd: { type: DataTypes.DECIMAL(10, 2), allowNull: false, defaultValue: 400 },
     paidUntil: { type: DataTypes.DATEONLY, allowNull: true },
     accessUntil: { type: DataTypes.DATEONLY, allowNull: true },
+    isDemo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     dealFrom: { type: DataTypes.DATEONLY, allowNull: true },
     dealUntil: { type: DataTypes.DATEONLY, allowNull: true },
     dealPriceUsd: { type: DataTypes.DECIMAL(10, 2), allowNull: true },

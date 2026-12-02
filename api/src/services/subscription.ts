@@ -44,8 +44,10 @@ export const subscriptionState = (company: Pick<Company, 'status' | 'paidUntil'>
   let blocksOn = paidUntil ? addDays(paidUntil, env.billing.graceDays + 1) : null;
 
   // Desbloqueo manual vigente: entra sin aviso hasta ese día; el día siguiente vuelve a su estado real.
-  const manualUntil = company.accessUntil && company.accessUntil >= today ? company.accessUntil : null;
-  if (manualUntil && (state === 'grace' || state === 'blocked')) {
+  // Solo cuenta si hace falta (si después pagó, figura al día y no "desbloqueada").
+  let manualUntil: string | null = null;
+  if (company.accessUntil && company.accessUntil >= today && (state === 'grace' || state === 'blocked')) {
+    manualUntil = company.accessUntil;
     state = 'active';
     if (!blocksOn || blocksOn <= manualUntil) blocksOn = addDays(manualUntil, 1);
   }

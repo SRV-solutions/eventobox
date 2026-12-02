@@ -29,6 +29,7 @@ import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import LockResetOutlined from '@mui/icons-material/LockResetOutlined';
 import FormDialog from '../../components/FormDialog';
 import { EmptyState, ErrorState, Loading, PageHeader } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { useLoader } from '../../hooks/useLoader';
 import { api, errorMessage, fieldErrors } from '../../lib/api';
@@ -64,9 +65,9 @@ const EditDialog = ({ company, onClose, onSaved }) => {
     setSaving(true);
     setErrors({});
     try {
-      // El logo lo maneja cada empresa: no se manda para no pisar uno recién subido.
+      // El logo lo maneja cada empresa (no se pisa uno recién subido) y el desbloqueo tiene su propio botón.
       // eslint-disable-next-line no-unused-vars
-      const { logoUrl, ...data } = form;
+      const { logoUrl, accessUntil, ...data } = form;
       await api.patch(`/platform/companies/${company.id}`, { ...data, paidUntil: form.paidUntil || null });
       notify('Empresa actualizada.');
       onSaved();
@@ -169,10 +170,18 @@ const PlatformCompanyPage = () => {
   const [unblocking, setUnblocking] = useState(false);
   const [dealing, setDealing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { data: company, loading, error, reload } = useLoader(() => api.get(`/platform/companies/${id}`).then((r) => r.data), [id]);
+  const { company: myCompany, refresh: refreshSession } = useAuth();
+  const { data: company, loading, error, reload: reloadCompany } = useLoader(() => api.get(`/platform/companies/${id}`).then((r) => r.data), [id]);
 
   if (loading && !company) return <Loading />;
-  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (error) return <ErrorState message={error} onRetry={reloadCompany} />;
+
+  // Si es tu propia empresa (desbloquearla, registrar un pago…), también se actualiza tu sesión: sin
+  // esto, el menú seguía como "bloqueada" hasta recargar la página.
+  const reload = () => {
+    reloadCompany();
+    if (myCompany?.id === company.id) refreshSession().catch(() => {});
+  };
 
   // Mes en curso (hora argentina) y su cobro por transferencia, si ya está armado.
   const currentPeriod = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 7);

@@ -201,6 +201,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
 
   const user = await User.findOne(findByIdentifier(identifier));
   if (!user?.email || !hasLogin(user)) return res.json(generic);
+  // Las empresas demo no mandan mails (la contraseña se blanquea desde la app).
+  if (user.companyId && (await Company.findByPk(user.companyId, { attributes: ['isDemo'] }))?.isDemo) return res.json(generic);
   audit(req, { kind: 'security', action: 'auth.forgot', summary: 'Pidió recuperar la contraseña por mail', companyId: user.companyId, userId: user.id, username: user.username, status: 200 });
 
   const token = crypto.randomBytes(32).toString('hex');

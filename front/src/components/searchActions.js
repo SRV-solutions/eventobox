@@ -1,4 +1,5 @@
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
+import QueryStatsOutlined from '@mui/icons-material/QueryStatsOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import AddCircleOutline from '@mui/icons-material/AddCircleOutline';
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
@@ -63,6 +64,7 @@ const ACTIONS = [
   { title: 'Cambiar a modo claro u oscuro', subtitle: 'Tema de la pantalla', command: 'theme', icon: DarkModeOutlined, kw: 'tema oscuro claro modo noche dia color' },
   { title: 'Cerrar sesión', subtitle: 'Salir de Event Box', command: 'logout', icon: Logout, kw: 'salir cerrar sesion logout' },
   { title: 'Panel SRV', subtitle: 'Empresas, pagos y reportes', path: '/platform', icon: AdminPanelSettingsOutlined, superAdmin: true, kw: 'srv panel empresas plataforma pagos superadmin' },
+  { title: 'Analíticas', subtitle: 'Actividad y uso de todas las empresas', path: '/analytics', icon: QueryStatsOutlined, superAdmin: true, kw: 'analiticas estadisticas metricas uso actividad dashboard empresas graficos datos' },
 ];
 
 /** Lo que esta persona puede abrir (mismas reglas que el menú). */
