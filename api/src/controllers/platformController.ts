@@ -10,6 +10,7 @@ import { chargesSummary, currentChargesByCompany, prepareCompanyCharge, prepareM
 import { getBillingSettings, saveBillingSettings } from '../services/settings';
 import { platformAnalytics } from '../services/analytics';
 import { createDemoCompany } from '../services/demo';
+import { deleteCompany, deletionPreview } from '../services/companyDeletion';
 import { getBlueRate, usdToArs } from '../services/dollar';
 import { button, details, isEmailConfigured, paragraph, sendEmail, sendEmailResult } from '../services/email';
 import { cloneTemplateRoles } from '../services/roles';
@@ -222,6 +223,18 @@ export const getSettings = async (_req: Request, res: Response) => {
 
 export const updateSettings = async (req: Request, res: Response) => {
   res.json(await saveBillingSettings(req.body ?? {}, req.user!.id));
+};
+
+/** Qué se borraría de una empresa y si se puede borrar (antes de confirmar). */
+export const companyDeletionPreview = async (req: Request, res: Response) => {
+  res.json(await deletionPreview(await findCompany(req), req.user!.companyId));
+};
+
+/** Borra una empresa y todo lo suyo (no se puede si tiene facturas emitidas o pagos aprobados). */
+export const removeCompany = async (req: Request, res: Response) => {
+  const company = await findCompany(req);
+  const result = await deleteCompany(company, { requesterCompanyId: req.user!.companyId, confirmName: String(req.body?.confirmName ?? '') });
+  res.json({ message: `${result.name} se borró, con todos sus datos.`, ...result });
 };
 
 /** Analíticas de la plataforma (Panel SRV → Analíticas). */

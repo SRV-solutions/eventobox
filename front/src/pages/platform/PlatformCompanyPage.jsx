@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Button,
   Chip,
@@ -25,6 +25,7 @@ import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
 import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import LockResetOutlined from '@mui/icons-material/LockResetOutlined';
 import FormDialog from '../../components/FormDialog';
@@ -39,6 +40,7 @@ import { PLAN_OPTIONS } from '../../lib/plans';
 import { ACCESS_STATE, PAYMENT_METHOD, PAYMENT_STATUS, formatArs, formatUsd, mailNoteFor, periodLabel, taxConditionLabel } from '../../lib/money';
 import CompanyForm from '../billing/CompanyForm';
 import DealDialog from './DealDialog';
+import DeleteCompanyDialog from './DeleteCompanyDialog';
 import { EMPTY_COMPANY } from '../billing/companyDefaults';
 
 const Field = ({ label, value }) => (
@@ -165,8 +167,12 @@ const UnblockDialog = ({ company, onClose, onSaved }) => {
 
 const PlatformCompanyPage = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [deleting, setDeleting] = useState(false);
   const { notify, confirm } = useFeedback();
-  const [editing, setEditing] = useState(false);
+  // Desde la lista del Panel SRV ("Editar") la ficha abre directo el formulario.
+  const [editing, setEditing] = useState(() => searchParams.get('editar') === '1');
   const [unblocking, setUnblocking] = useState(false);
   const [dealing, setDealing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -328,9 +334,14 @@ Copiala ahora: no se vuelve a mostrar.`,
             <Button variant="outlined" color={company.status === 'active' ? 'error' : 'success'} onClick={toggleSuspend} disabled={busy}>
               {company.status === 'active' ? 'Suspender' : 'Reactivar'}
             </Button>
-            <Button variant="contained" startIcon={<PaymentsOutlined />} onClick={manualPayment} disabled={busy}>
-              Registrar pago
+            <Button variant="outlined" color="error" startIcon={<DeleteOutline />} onClick={() => setDeleting(true)} disabled={busy}>
+              Borrar
             </Button>
+            {!company.isDemo && (
+              <Button variant="contained" startIcon={<PaymentsOutlined />} onClick={manualPayment} disabled={busy}>
+                Registrar pago
+              </Button>
+            )}
           </>
         }
       />
@@ -507,6 +518,7 @@ Copiala ahora: no se vuelve a mostrar.`,
           }}
         />
       )}
+      {deleting && <DeleteCompanyDialog company={company} onClose={() => setDeleting(false)} onDeleted={() => navigate('/platform')} />}
       {unblocking && (
         <UnblockDialog
           company={company}

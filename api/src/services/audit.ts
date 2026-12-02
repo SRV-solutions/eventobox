@@ -131,6 +131,8 @@ const RULES: Record<string, Rule> = {
   'POST /auth/link': R('security', 'Generó un QR para entrar en el celular'),
   'POST /platform/companies': R('security', 'SRV: dio de alta una empresa'),
   'PATCH /platform/companies/:id': R('security', (p) => `SRV: editó la empresa #${p.id}`),
+  'DELETE /platform/companies/:id': R('security', (p, b) => `SRV: borró la empresa #${p.id}${b.confirmName ? ` (${b.confirmName})` : ''} con todos sus datos`),
+  'POST /platform/demo-companies': R('security', 'SRV: creó una empresa demo'),
   'POST /platform/companies/:id/payments': R('security', (p) => `SRV: registró un pago de la empresa #${p.id}`),
   'POST /platform/users/:id/reset-password': R('security', (p) => `SRV: blanqueó la contraseña del usuario #${p.id}`),
   'POST /platform/email-test': R('change', 'SRV: mandó un mail de prueba'),

@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   Grid,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
@@ -19,6 +20,7 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import Add from '@mui/icons-material/Add';
@@ -27,6 +29,10 @@ import MailOutlined from '@mui/icons-material/MailOutlined';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import QueryStatsOutlined from '@mui/icons-material/QueryStatsOutlined';
 import ScienceOutlined from '@mui/icons-material/ScienceOutlined';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import FormDialog from '../../components/FormDialog';
 import { PLAN_OPTIONS } from '../../lib/plans';
 import PasswordField from '../../components/PasswordField';
@@ -40,6 +46,7 @@ import { ACCESS_STATE, formatArs, formatUsd } from '../../lib/money';
 import { BRAND } from '../../theme';
 import CompanyForm from '../billing/CompanyForm';
 import ChargesCard from './ChargesCard';
+import DeleteCompanyDialog from './DeleteCompanyDialog';
 import { EMPTY_COMPANY } from '../billing/companyDefaults';
 
 const EMPTY_ADMIN = { firstname: '', lastname: '', username: '', email: '', password: '' };
@@ -209,6 +216,14 @@ const ChargeChip = ({ charge }) => {
   );
 };
 
+const FILTERS = [
+  ['all', 'Todas'],
+  ['real', 'Solo reales (sin demo)'],
+  ['demo', 'Solo demo'],
+  ['active', 'Al día o en gracia'],
+  ['blocked', 'Bloqueadas o suspendidas'],
+];
+
 /** Usuario y contraseña de la empresa demo recién creada (se muestran una sola vez; no sale ningún mail). */
 const DemoCreatedDialog = ({ demo, onClose, onOpen }) => {
   const { notify } = useFeedback();
@@ -265,6 +280,9 @@ const PlatformPage = () => {
   const [testingEmail, setTestingEmail] = useState(false);
   const [demo, setDemo] = useState(null);
   const [creatingDemo, setCreatingDemo] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
 
   const createDemo = async () => {
     const ok = await confirm({
@@ -293,6 +311,18 @@ const PlatformPage = () => {
   if (loading && !data) return <Loading />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   const { overview, companies } = data;
+  // Búsqueda (nombre, razón social o CUIT, sin tildes) y filtro por estado.
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const q = norm(search.trim());
+  const shown = companies.filter((c) => {
+    if (q && ![c.name, c.legalName, c.cuit].some((v) => norm(v).includes(q))) return false;
+    const state = c.subscription.state;
+    if (filter === 'real') return !c.isDemo;
+    if (filter === 'demo') return c.isDemo;
+    if (filter === 'active') return state === 'active' || state === 'grace';
+    if (filter === 'blocked') return state === 'blocked' || state === 'suspended';
+    return true;
+  });
 
   return (
     <>
@@ -364,8 +394,26 @@ const PlatformPage = () => {
 
       <ChargesCard overview={overview} onChanged={reload} />
 
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
+        <TextField
+          size="small"
+          placeholder="Buscar empresa, razón social o CUIT"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ flex: 1, maxWidth: { sm: 420 } }}
+          InputProps={{ startAdornment: <SearchOutlined fontSize="small" sx={{ mr: 1, color: 'text.disabled' }} /> }}
+        />
+        <TextField select size="small" label="Mostrar" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ minWidth: 200 }}>
+          {FILTERS.map(([value, label]) => (
+            <MenuItem key={value} value={value}>
+              {label}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Stack>
+
       <TableContainer component={Paper} variant="outlined">
-        <Table size="small" sx={{ minWidth: 760 }}>
+        <Table size="small" sx={{ minWidth: 860 }}>
           <TableHead>
             <TableRow>
               <TableCell>Empresa</TableCell>
@@ -376,10 +424,11 @@ const PlatformPage = () => {
               <TableCell align="right">Usuarios</TableCell>
               <TableCell align="right">Ítems</TableCell>
               <TableCell align="right">Órdenes activas</TableCell>
+              <TableCell align="right">Acciones</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {companies.map((c) => (
+            {shown.map((c) => (
               <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/platform/companies/${c.id}`)}>
                 <TableCell>
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -409,12 +458,40 @@ const PlatformPage = () => {
                 <TableCell align="right">{c.userCount}</TableCell>
                 <TableCell align="right">{Number(c.itemCount).toLocaleString('es-AR')}</TableCell>
                 <TableCell align="right">{c.activeOrderCount}</TableCell>
+                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                  <Tooltip title="Ver ficha">
+                    <IconButton size="small" onClick={() => navigate(`/platform/companies/${c.id}`)}>
+                      <VisibilityOutlined fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Editar">
+                    <IconButton size="small" onClick={() => navigate(`/platform/companies/${c.id}?editar=1`)}>
+                      <EditOutlined fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Borrar">
+                    <IconButton size="small" color="error" onClick={() => setDeleting(c)}>
+                      <DeleteOutline fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
         {!companies.length && <EmptyState title="Todavía no hay empresas" description="Creá la primera con su administrador." />}
+        {!!companies.length && !shown.length && <EmptyState title="Ninguna empresa coincide" description="Probá con otra búsqueda o filtro." />}
       </TableContainer>
+      {deleting && (
+        <DeleteCompanyDialog
+          company={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            reload();
+          }}
+        />
+      )}
 
       {demo && <DemoCreatedDialog demo={demo} onClose={() => setDemo(null)} onOpen={() => navigate(`/platform/companies/${demo.id}`)} />}
       <NewCompanyDialog

@@ -189,6 +189,8 @@ router.get('/platform/companies', superAdmin, h(platform.listCompanies));
 router.post('/platform/companies', superAdmin, h(platform.createCompany));
 router.get('/platform/companies/:id', superAdmin, h(platform.getCompany));
 router.patch('/platform/companies/:id', superAdmin, h(platform.updateCompany));
+router.get('/platform/companies/:id/deletion', superAdmin, h(platform.companyDeletionPreview));
+router.delete('/platform/companies/:id', superAdmin, h(platform.removeCompany));
 router.post('/platform/companies/:id/payments', superAdmin, h(platform.addManualPayment));
 router.post('/platform/payments/:paymentId/invoice', superAdmin, h(platform.retryInvoice));
 // Cobro del mes por transferencia: alias de SRV, armar cobros, confirmar transferencias y probar ARCA.
