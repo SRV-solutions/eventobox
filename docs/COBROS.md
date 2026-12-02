@@ -10,12 +10,13 @@ arma el cobro, emite la **Factura C** en ARCA y se la muestra a la empresa con e
    abono en USD × dólar blue de ese momento, redondeado a la centena. Ese monto queda **fijo** y vence el
    **día 10** (`BILLING_GRACE_DAYS`).
 2. Emite la **Factura C** en ARCA por ese monto: servicio del 1 al último día del mes, vencimiento del pago el 10.
-3. Le manda un **mail** a la empresa (su email y sus administradores) con el monto, el vencimiento, el **alias**
-   y el número de factura.
+3. **Mail**, solo si está activado *Avisar por mail a las empresas* (viene **apagado**): a la empresa (su email y
+   sus administradores) le llega el monto, el vencimiento, el **alias** y el número de factura. Si cargaste un mail
+   en *Mandarme cada aviso a*, ese aviso te llega a vos, marcado "Solo a SRV" cuando la empresa no lo recibió.
 4. En **Mi empresa** el administrador ve el monto a transferir, el alias (con botón para copiar), la factura en
    PDF y el historial de facturas.
 5. Cuando llega la transferencia: **Panel SRV → empresa → ✓ (Llegó la transferencia)**. El mes queda pago
-   y a la empresa le llega el mail de confirmación. "Registrar pago" hace lo mismo con el cobro ya armado.
+   (y sale el aviso de pago recibido, con la misma regla de mails). "Registrar pago" hace lo mismo con el cobro ya armado.
 
 Si no paga, hasta el 10 sigue entrando con un aviso; después la app se bloquea y solo el administrador entra a
 ver el abono. Los datos no se tocan.
@@ -23,11 +24,12 @@ ver el abono. Los datos no se tocan.
 ### Quién recibe el cobro automático
 
 | Situación de la empresa | ¿Se arma solo? |
-|---|---|
+| --- | --- |
 | Debe el mes (al día o en gracia) | Sí, el día 5 |
 | En prueba, o cubierta hasta una fecha de este mes | Cuando termina (el programador revisa todos los días) |
 | Mes ya pago | No |
 | Bloqueada (debe meses anteriores) | No: se arregla a mano |
+| Desbloqueada a mano | No: se le arma con «Armar cobro» en su ficha |
 | Suspendida | No |
 | Acuerdo especial a USD 0 | No |
 
@@ -37,13 +39,17 @@ estuvo caído el 5, lo hace apenas vuelve. Hay **un solo cobro por empresa y mes
 ## Panel SRV → Cobros del mes
 
 - **Cargar alias / Configurar**: alias (obligatorio), titular, CUIT, banco y CBU/CVU. **Sin alias no se arma
-  ningún cobro.** Dos interruptores: armar los cobros solos el día de cobro, y emitir la factura en ARCA al armarlos.
+  ningún cobro.** Interruptores: armar los cobros solos el día de cobro, emitir la factura en ARCA al armarlos y
+  **Avisar por mail a las empresas** (apagado de entrada). *Mandarme cada aviso a*: tu mail, para ver cada aviso.
 - **Armar cobros ahora**: lo mismo que corre solo el día 5, para cuando quieras adelantarlo. Muestra qué pasó con
   cada empresa.
 - **Probar ARCA**: prueba certificado, inicio de sesión y punto de venta sin emitir nada, y dice el motivo exacto
   si algo falla.
 - En la ficha de cada empresa: **✓** confirma la transferencia, **↻** emite o reintenta la factura y **Armar cobro
   del mes** lo arma para esa empresa aunque esté en prueba o bloqueada.
+- **Desbloquear** (en la ficha de una empresa bloqueada o en gracia): entra normal hasta la fecha que elijas aunque
+  deba el abono. No registra pagos, no factura y no manda mails; no se le arma el cobro automático mientras dure.
+  **Quitar desbloqueo** la devuelve a su estado según los pagos.
 
 ### Si una empresa no paga una factura ya emitida
 
@@ -118,7 +124,7 @@ openssl req -new -key eventbox.key -subj "/C=AR/O=TU NOMBRE/CN=eventbox/serialNu
 5. En **Railway → servicio de la API → Variables**:
 
    | Variable | Valor |
-   |---|---|
+   | --- | --- |
    | `ARCA_CUIT` | Tu CUIT, sin guiones |
    | `ARCA_CERT` | El contenido completo de `eventbox.crt` (desde `-----BEGIN CERTIFICATE-----`) |
    | `ARCA_KEY` | El contenido completo de `eventbox.key` |

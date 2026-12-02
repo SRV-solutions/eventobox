@@ -24,6 +24,8 @@ class Company extends Model {
   declare monthlyPriceUsd: string;
   /** Hasta qué día está paga la suscripción. */
   declare paidUntil: string | null;
+  /** Desbloqueo manual de SRV: entra hasta este día aunque no haya pagado (no da el mes por pago). */
+  declare accessUntil: string | null;
   /** Acuerdo especial de SRV (ver services/plan.ts): precio, módulos y límites propios por un período. */
   declare dealFrom: string | null;
   declare dealUntil: string | null;
@@ -51,6 +53,7 @@ Company.init(
     plan: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'profesional' },
     monthlyPriceUsd: { type: DataTypes.DECIMAL(10, 2), allowNull: false, defaultValue: 400 },
     paidUntil: { type: DataTypes.DATEONLY, allowNull: true },
+    accessUntil: { type: DataTypes.DATEONLY, allowNull: true },
     dealFrom: { type: DataTypes.DATEONLY, allowNull: true },
     dealUntil: { type: DataTypes.DATEONLY, allowNull: true },
     dealPriceUsd: { type: DataTypes.DECIMAL(10, 2), allowNull: true },

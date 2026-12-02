@@ -55,7 +55,7 @@ export const isAuth = asyncHandler(async (req: Request, _res: Response, next: Ne
     attributes: ['id', 'roleId', 'companyId', 'isSuperAdmin', 'access', 'accessUntil', 'disabledAt'],
     include: [
       { model: Role, include: [{ model: Permission, through: { attributes: [] } }] },
-      { model: Company, attributes: ['id', 'status', 'paidUntil', 'plan', 'monthlyPriceUsd', 'dealFrom', 'dealUntil', 'dealPriceUsd', 'dealFeatures', 'dealMaxUsers', 'dealMaxTemporary', 'dealNote'] },
+      { model: Company, attributes: ['id', 'status', 'paidUntil', 'accessUntil', 'plan', 'monthlyPriceUsd', 'dealFrom', 'dealUntil', 'dealPriceUsd', 'dealFeatures', 'dealMaxUsers', 'dealMaxTemporary', 'dealNote'] },
     ],
   });
   if (!user) throw new HttpError(401, 'El usuario ya no existe.');

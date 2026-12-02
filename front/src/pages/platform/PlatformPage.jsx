@@ -301,7 +301,11 @@ const PlatformPage = () => {
                   </Typography>
                 </TableCell>
                 <TableCell>
-                  <Chip size="small" label={ACCESS_STATE[c.subscription.state].label} color={ACCESS_STATE[c.subscription.state].color} variant="outlined" />
+                  {c.subscription.manualUntil ? (
+                    <Chip size="small" label={`Desbloqueada a mano hasta el ${formatDate(c.subscription.manualUntil)}`} color="info" variant="outlined" />
+                  ) : (
+                    <Chip size="small" label={ACCESS_STATE[c.subscription.state].label} color={ACCESS_STATE[c.subscription.state].color} variant="outlined" />
+                  )}
                 </TableCell>
                 <TableCell>{formatDate(c.paidUntil)}</TableCell>
                 <TableCell>

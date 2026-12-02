@@ -8,6 +8,7 @@ import { getBlueRate, usdToArs } from './dollar';
 import { button, details, paragraph, sendEmail } from './email';
 import { effectivePlan } from './plan';
 import { createCheckout, getMpPayment, isMercadoPagoConfigured } from './mercadopago';
+import { getBillingSettings } from './settings';
 import { monthEnd, nextPeriod } from './subscription';
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -160,23 +161,41 @@ export const handleMercadoPagoPayment = async (mpPaymentId: string) => {
   return result;
 };
 
-/** Adónde van los mails de cobro: el email de la empresa y sus administradores. */
-export const billingRecipients = async (company: Company) => {
+/** El email de la empresa y el de sus administradores. */
+const companyRecipients = async (company: Company) => {
   const admins = await User.findAll({ where: { companyId: company.id, roleId: env.adminRoleId }, attributes: ['email'] });
   return [...new Set([company.email, ...admins.map((a) => a.email)].filter(Boolean) as string[])];
 };
 
-/** Mail de confirmación al administrador de la empresa (y al email de facturación). */
+/**
+ * Manda un aviso de cobros según el Panel SRV → Cobros del mes:
+ * - a la empresa, solo si está activado "Avisar por mail a las empresas";
+ * - a SRV (`notifyCopyTo`), siempre que haya un mail cargado, marcado como copia.
+ * Devuelve a quién se mandó, para mostrarlo en el panel.
+ */
+export const sendBillingEmail = async (company: Company, mail: { subject: string; title: string; body: string }) => {
+  const settings = await getBillingSettings();
+  const sent: { company: string[]; srv: string | null } = { company: [], srv: null };
+  if (settings.notifyCompanies) {
+    const to = await companyRecipients(company);
+    if (to.length && (await sendEmail({ ...mail, to }))) sent.company = to;
+  }
+  if (settings.notifyCopyTo) {
+    const tag = settings.notifyCompanies ? 'Copia' : 'Solo a SRV, la empresa no lo recibió';
+    const ok = await sendEmail({ ...mail, to: settings.notifyCopyTo, subject: `[${tag} · ${company.name}] ${mail.subject}` });
+    if (ok) sent.srv = settings.notifyCopyTo;
+  }
+  return sent;
+};
+
+/** Aviso de pago recibido (a la empresa solo si está activado; ver sendBillingEmail). */
 export const notifyPaymentApproved = async (paymentId: number) => {
   const payment = await Payment.findByPk(paymentId, { include: [Company, Invoice] });
   const company = payment?.Company;
   if (!payment || !company) return;
-  const to = await billingRecipients(company);
-  if (!to.length) return;
 
   const invoice = payment.Invoice?.status === 'issued' ? payment.Invoice : null;
-  await sendEmail({
-    to,
+  await sendBillingEmail(company, {
     subject: `Recibimos el pago de Event Box · ${periodLabel(payment.period)}`,
     title: '¡Pago recibido!',
     body:

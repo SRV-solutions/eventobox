@@ -24,9 +24,18 @@ export interface BillingSettings {
   autoCharges: boolean;
   /** Emitir la factura en ARCA al armar el cobro (si ARCA está configurado). */
   autoInvoice: boolean;
+  /**
+   * Mandar a las empresas los mails del cobro y de pago recibido. Apagado (lo normal hasta que SRV lo
+   * active): a las empresas no les llega ningún mail de cobros.
+   */
+  notifyCompanies: boolean;
+  /** Mail de SRV que recibe cada uno de esos avisos (con el interruptor apagado, es el único que lo recibe). */
+  notifyCopyTo: string | null;
 }
 
-const DEFAULTS: BillingSettings = { transfer: null, autoCharges: true, autoInvoice: true };
+const DEFAULTS: BillingSettings = { transfer: null, autoCharges: true, autoInvoice: true, notifyCompanies: false, notifyCopyTo: null };
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const read = async <T>(key: string): Promise<T | null> => {
   const [row] = await sequelize.query<{ value: T }>('SELECT value FROM "PlatformSetting" WHERE key = :key', {
@@ -60,11 +69,16 @@ export const saveBillingSettings = async (body: Record<string, unknown>, userId:
   }
   if (cuit && !isValidCuit(cuit)) throw new HttpError(400, 'El CUIT del titular no es válido.', { cuit: 'CUIT inválido.' });
   if (cbu && !/^\d{22}$/.test(cbu)) throw new HttpError(400, 'El CBU/CVU tiene que tener 22 dígitos.', { cbu: '22 dígitos.' });
+  const copyTo = clean(body.notifyCopyTo, 160)?.toLowerCase() ?? null;
+  if (copyTo && !EMAIL.test(copyTo)) throw new HttpError(400, 'El mail para las copias no es válido.', { notifyCopyTo: 'Mail inválido.' });
 
   const settings: BillingSettings = {
     transfer: alias ? { alias, holder: clean(t.holder, 120), cuit, bank: clean(t.bank, 80), cbu } : null,
     autoCharges: body.autoCharges !== false,
     autoInvoice: body.autoInvoice !== false,
+    // Solo se activa si el Panel lo manda explícitamente: nunca por omisión.
+    notifyCompanies: body.notifyCompanies === true,
+    notifyCopyTo: copyTo,
   };
   await write('billing', settings, userId);
   return settings;

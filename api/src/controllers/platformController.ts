@@ -80,12 +80,15 @@ const findCompany = async (req: Request) => {
 
 export const getCompany = async (req: Request, res: Response) => {
   const company = await findCompany(req);
-  const [payments, invoices, admins] = await Promise.all([
+  const [payments, invoices, admins, settings] = await Promise.all([
     Payment.findAll({ where: { companyId: company.id }, include: [Invoice], order: [['createdAt', 'DESC']], limit: 50 }),
     Invoice.findAll({ where: { companyId: company.id }, order: [['createdAt', 'DESC']], limit: 50 }),
     User.findAll({ where: { companyId: company.id, roleId: env.adminRoleId }, attributes: ['id', 'username', 'email', 'firstname', 'lastname'] }),
+    getBillingSettings(),
   ]);
-  res.json({ ...withState(company), payments, invoices, admins });
+  // A quién le llegan los avisos de cobro, para que el panel lo diga antes de confirmar.
+  const billingNotify = { companies: settings.notifyCompanies, copyTo: settings.notifyCopyTo };
+  res.json({ ...withState(company), payments, invoices, admins, billingNotify });
 };
 
 /** Alta de una empresa junto con su primer administrador (que después crea al resto). */
@@ -171,6 +174,14 @@ export const updateCompany = async (req: Request, res: Response) => {
   if (req.body.paidUntil !== undefined) {
     if (req.body.paidUntil !== null && !/^\d{4}-\d{2}-\d{2}$/.test(req.body.paidUntil)) throw new HttpError(400, 'Fecha inválida.');
     updates.paidUntil = req.body.paidUntil;
+  }
+  // Desbloqueo manual: entra hasta ese día sin registrar pago, sin factura y sin mails. `null` lo quita.
+  if (req.body.accessUntil !== undefined) {
+    const until = req.body.accessUntil;
+    if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < todayAR())) {
+      throw new HttpError(400, 'Elegí una fecha de hoy en adelante.', { accessUntil: 'De hoy en adelante.' });
+    }
+    updates.accessUntil = until;
   }
   // Acuerdo especial: `deal: null` lo quita; un objeto lo crea o reemplaza.
   if (req.body.deal !== undefined) Object.assign(updates, parseDeal(req.body.deal));

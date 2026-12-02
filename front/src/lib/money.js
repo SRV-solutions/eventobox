@@ -34,3 +34,11 @@ export const ACCESS_STATE = {
   blocked: { label: 'Bloqueada por falta de pago', color: 'error' },
   suspended: { label: 'Suspendida', color: 'default' },
 };
+
+/** Qué pasa con los mails de cobros, en una frase (Panel SRV y confirmaciones). */
+export const mailNoteFor = ({ notifyCompanies, notifyCopyTo } = {}) => {
+  if (notifyCompanies) return `Mails a las empresas: activados${notifyCopyTo ? `, con copia a ${notifyCopyTo}` : ''}.`;
+  return notifyCopyTo
+    ? `Mails a las empresas: apagados. Los avisos te llegan solo a vos (${notifyCopyTo}).`
+    : 'Mails: apagados. No se manda ningún mail.';
+};

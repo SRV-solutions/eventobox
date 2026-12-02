@@ -25,6 +25,7 @@ import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
 import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
+import LockOpenOutlined from '@mui/icons-material/LockOpenOutlined';
 import LockResetOutlined from '@mui/icons-material/LockResetOutlined';
 import FormDialog from '../../components/FormDialog';
 import { EmptyState, ErrorState, Loading, PageHeader } from '../../components/ui';
@@ -34,7 +35,7 @@ import { api, errorMessage, fieldErrors } from '../../lib/api';
 import { formatDate, userName } from '../../lib/format';
 import { downloadInvoice, voucherLabel } from '../../lib/invoices';
 import { PLAN_OPTIONS } from '../../lib/plans';
-import { ACCESS_STATE, PAYMENT_METHOD, PAYMENT_STATUS, formatArs, formatUsd, periodLabel, taxConditionLabel } from '../../lib/money';
+import { ACCESS_STATE, PAYMENT_METHOD, PAYMENT_STATUS, formatArs, formatUsd, mailNoteFor, periodLabel, taxConditionLabel } from '../../lib/money';
 import CompanyForm from '../billing/CompanyForm';
 import DealDialog from './DealDialog';
 import { EMPTY_COMPANY } from '../billing/companyDefaults';
@@ -126,10 +127,46 @@ const EditDialog = ({ company, onClose, onSaved }) => {
   );
 };
 
+// Último día del mes en curso, hora argentina (`YYYY-MM-DD`).
+const todayAR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
+const endOfMonth = (ymd) => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+/** Desbloqueo manual: entra hasta una fecha aunque no haya pagado. Sin pagos, sin factura y sin mails. */
+const UnblockDialog = ({ company, onClose, onSaved }) => {
+  const { notify } = useFeedback();
+  const today = todayAR();
+  const [until, setUntil] = useState(company.subscription.manualUntil || endOfMonth(today));
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.patch(`/platform/companies/${company.id}`, { accessUntil: until });
+      notify(`${company.name} desbloqueada hasta el ${formatDate(until)}. No se mandó ningún mail.`);
+      onSaved();
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormDialog open onClose={onClose} title={`Desbloquear ${company.name}`} onSubmit={save} saving={saving} disabled={!until || until < today} maxWidth="xs">
+      <Typography variant="body2" color="text.secondary">
+        Entra normal hasta esa fecha aunque deba el abono. No registra ningún pago, no emite factura y no le manda ningún mail. Mientras
+        esté desbloqueada no se le arma el cobro automático: si querés cobrarle, usá «Armar cobro» en esta ficha.
+      </Typography>
+      <TextField type="date" label="Puede entrar hasta" value={until} onChange={(e) => setUntil(e.target.value)} InputLabelProps={{ shrink: true }} inputProps={{ min: today }} />
+    </FormDialog>
+  );
+};
+
 const PlatformCompanyPage = () => {
   const { id } = useParams();
   const { notify, confirm } = useFeedback();
   const [editing, setEditing] = useState(false);
+  const [unblocking, setUnblocking] = useState(false);
   const [dealing, setDealing] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: company, loading, error, reload } = useLoader(() => api.get(`/platform/companies/${id}`).then((r) => r.data), [id]);
@@ -142,6 +179,19 @@ const PlatformCompanyPage = () => {
   const hasCurrentCharge = company.payments.some((p) => p.period === currentPeriod && p.method === 'transfer');
   const monthPaid = !!company.paidUntil && company.paidUntil >= new Date(Date.UTC(Number(currentPeriod.slice(0, 4)), Number(currentPeriod.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const pendingCharge = company.payments.find((p) => p.status === 'pending' && p.method === 'transfer');
+  const mailNote = mailNoteFor({ notifyCompanies: company.billingNotify?.companies, notifyCopyTo: company.billingNotify?.copyTo });
+  const manualUntil = company.subscription.manualUntil;
+  const canUnblock = company.status === 'active' && !manualUntil && ['blocked', 'grace'].includes(company.subscription.state);
+
+  const removeUnblock = async () => {
+    const ok = await confirm({
+      title: `Quitar el desbloqueo de ${company.name}`,
+      message: 'Vuelve a su estado según los pagos (si debe el abono, queda bloqueada). No se manda ningún mail.',
+      confirmLabel: 'Quitar desbloqueo',
+      danger: true,
+    });
+    if (ok) act(() => api.patch(`/platform/companies/${company.id}`, { accessUntil: null }), 'Desbloqueo quitado.');
+  };
 
   const act = async (fn, success) => {
     setBusy(true);
@@ -171,8 +221,8 @@ const PlatformCompanyPage = () => {
     const ok = await confirm({
       title: 'Registrar pago manual',
       message: pendingCharge
-        ? `Se confirma el cobro de ${periodLabel(pendingCharge.period)} ya armado (${formatArs(pendingCharge.amountArs)}, el monto de la factura).`
-        : 'Se registra un mes pago al dólar blue de hoy (transferencia, efectivo…) y, si ARCA está configurado, se emite la factura.',
+        ? `Se confirma el cobro de ${periodLabel(pendingCharge.period)} ya armado (${formatArs(pendingCharge.amountArs)}, el monto de la factura). ${mailNote}`
+        : `Se registra un mes pago al dólar blue de hoy (transferencia, efectivo…) y, si ARCA está configurado, se emite la factura. ${mailNote}`,
       confirmLabel: 'Registrar pago',
     });
     if (ok)
@@ -216,7 +266,7 @@ Copiala ahora: no se vuelve a mostrar.`,
   const approvePayment = async (p) => {
     const ok = await confirm({
       title: `Confirmar el pago de ${periodLabel(p.period)}`,
-      message: `¿Llegó la transferencia de ${formatArs(p.amountArs)}? El mes queda pago y a la empresa le llega el mail de confirmación.`,
+      message: `¿Llegó la transferencia de ${formatArs(p.amountArs)}? El mes queda pago. ${mailNote}`,
       confirmLabel: 'Llegó, confirmar',
     });
     if (ok)
@@ -226,11 +276,11 @@ Copiala ahora: no se vuelve a mostrar.`,
       );
   };
 
-  // Arma ya el cobro del mes de esta empresa (aunque esté en prueba): monto al blue de ahora, factura y mail.
+  // Arma ya el cobro del mes de esta empresa (aunque esté en prueba): monto al blue de ahora, factura y aviso.
   const prepareCharge = async () => {
     const ok = await confirm({
       title: `Armar el cobro de ${periodLabel(currentPeriod)}`,
-      message: `Se fija el monto al dólar blue de ahora, se emite la factura (si ARCA está activo) y a ${company.name} le llega el mail con el alias para transferir.`,
+      message: `Se fija el monto al dólar blue de ahora y se emite la factura (si ARCA está activo). ${company.name} lo ve en Mi empresa. ${mailNote}`,
       confirmLabel: 'Armar cobro',
     });
     if (ok)
@@ -240,7 +290,7 @@ Copiala ahora: no se vuelve a mostrar.`,
       );
   };
 
-  const state = ACCESS_STATE[company.subscription.state];
+  const state = manualUntil ? { label: `Desbloqueada a mano hasta el ${formatDate(manualUntil)}`, color: 'info' } : ACCESS_STATE[company.subscription.state];
 
   return (
     <>
@@ -256,6 +306,16 @@ Copiala ahora: no se vuelve a mostrar.`,
             <Button variant="outlined" color="secondary" startIcon={<HandshakeOutlined />} onClick={() => setDealing(true)}>
               Acuerdo especial
             </Button>
+            {canUnblock && (
+              <Button variant="outlined" color="success" startIcon={<LockOpenOutlined />} onClick={() => setUnblocking(true)} disabled={busy}>
+                Desbloquear
+              </Button>
+            )}
+            {manualUntil && (
+              <Button variant="outlined" color="warning" startIcon={<LockOpenOutlined />} onClick={removeUnblock} disabled={busy}>
+                Quitar desbloqueo
+              </Button>
+            )}
             <Button variant="outlined" color={company.status === 'active' ? 'error' : 'success'} onClick={toggleSuspend} disabled={busy}>
               {company.status === 'active' ? 'Suspender' : 'Reactivar'}
             </Button>
@@ -300,6 +360,7 @@ Copiala ahora: no se vuelve a mostrar.`,
                 </Stack>
               )}
               <Field label="Paga hasta" value={formatDate(company.paidUntil)} />
+              {manualUntil && <Field label="Desbloqueada a mano hasta" value={formatDate(manualUntil)} />}
               <Field label="Se bloquea" value={company.subscription.blocksOn ? formatDate(company.subscription.blocksOn) : '—'} />
               <Field label="Cliente desde" value={formatDate(company.createdAt)} />
             </Stack>
@@ -433,6 +494,16 @@ Copiala ahora: no se vuelve a mostrar.`,
           onClose={() => setDealing(false)}
           onSaved={() => {
             setDealing(false);
+            reload();
+          }}
+        />
+      )}
+      {unblocking && (
+        <UnblockDialog
+          company={company}
+          onClose={() => setUnblocking(false)}
+          onSaved={() => {
+            setUnblocking(false);
             reload();
           }}
         />

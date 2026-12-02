@@ -29,8 +29,10 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
  * - grace: venció hace menos de `graceDays`; puede seguir usando Event Box con aviso.
  * - blocked: venció hace más; solo puede entrar a pagar.
  * - suspended: suspendida a mano desde el panel de SRV.
+ *
+ * Si SRV la desbloqueó a mano (`accessUntil`), entra normal hasta ese día aunque deba el mes.
  */
-export const subscriptionState = (company: Pick<Company, 'status' | 'paidUntil'>) => {
+export const subscriptionState = (company: Pick<Company, 'status' | 'paidUntil'> & { accessUntil?: string | null }) => {
   const today = todayAR();
   const paidUntil = company.paidUntil;
   const daysLeft = paidUntil ? daysBetween(today, paidUntil) : -Infinity;
@@ -39,11 +41,20 @@ export const subscriptionState = (company: Pick<Company, 'status' | 'paidUntil'>
   else if (daysLeft >= 0) state = 'active';
   else if (daysLeft >= -env.billing.graceDays) state = 'grace';
   else state = 'blocked';
+  let blocksOn = paidUntil ? addDays(paidUntil, env.billing.graceDays + 1) : null;
+
+  // Desbloqueo manual vigente: entra sin aviso hasta ese día; el día siguiente vuelve a su estado real.
+  const manualUntil = company.accessUntil && company.accessUntil >= today ? company.accessUntil : null;
+  if (manualUntil && (state === 'grace' || state === 'blocked')) {
+    state = 'active';
+    if (!blocksOn || blocksOn <= manualUntil) blocksOn = addDays(manualUntil, 1);
+  }
   return {
     state,
     paidUntil,
     daysLeft: Number.isFinite(daysLeft) ? daysLeft : null,
-    blocksOn: paidUntil ? addDays(paidUntil, env.billing.graceDays + 1) : null,
+    blocksOn,
+    manualUntil,
   };
 };
 

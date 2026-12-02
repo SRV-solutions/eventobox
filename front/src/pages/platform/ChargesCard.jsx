@@ -25,14 +25,16 @@ import AccountBalanceOutlined from '@mui/icons-material/AccountBalanceOutlined';
 import PlayArrowOutlined from '@mui/icons-material/PlayArrowOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import FormDialog from '../../components/FormDialog';
+import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { api, errorMessage, fieldErrors } from '../../lib/api';
 import { formatDate } from '../../lib/format';
-import { formatArs, periodLabel } from '../../lib/money';
+import { formatArs, mailNoteFor, periodLabel } from '../../lib/money';
 
 /** Cuenta a la que las empresas transfieren el abono, y si el cobro del mes se arma y factura solo. */
 const SettingsDialog = ({ settings, onClose, onSaved }) => {
   const { notify } = useFeedback();
+  const { user } = useAuth();
   const t = settings.transfer || {};
   const [form, setForm] = useState({
     alias: t.alias || '',
@@ -42,6 +44,9 @@ const SettingsDialog = ({ settings, onClose, onSaved }) => {
     cbu: t.cbu || '',
     autoCharges: settings.autoCharges,
     autoInvoice: settings.autoInvoice,
+    notifyCompanies: !!settings.notifyCompanies,
+    // La primera vez se propone el mail de quien configura (SRV): los avisos le llegan a él.
+    notifyCopyTo: settings.notifyCopyTo ?? (settings.transfer ? '' : user?.email || ''),
   });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -51,8 +56,8 @@ const SettingsDialog = ({ settings, onClose, onSaved }) => {
     setSaving(true);
     setErrors({});
     try {
-      const { alias, holder, cuit, bank, cbu, autoCharges, autoInvoice } = form;
-      await api.put('/platform/billing-settings', { transfer: { alias, holder, cuit, bank, cbu }, autoCharges, autoInvoice });
+      const { alias, holder, cuit, bank, cbu, autoCharges, autoInvoice, notifyCompanies, notifyCopyTo } = form;
+      await api.put('/platform/billing-settings', { transfer: { alias, holder, cuit, bank, cbu }, autoCharges, autoInvoice, notifyCompanies, notifyCopyTo });
       notify('Datos de cobro guardados.');
       onSaved();
     } catch (err) {
@@ -85,11 +90,31 @@ const SettingsDialog = ({ settings, onClose, onSaved }) => {
       </Grid>
       <FormControlLabel
         control={<Switch checked={form.autoCharges} onChange={(e) => setForm((f) => ({ ...f, autoCharges: e.target.checked }))} />}
-        label="Armar los cobros solos el día de cobro (y mandar el mail a cada empresa)"
+        label="Armar los cobros solos el día de cobro"
       />
       <FormControlLabel
         control={<Switch checked={form.autoInvoice} onChange={(e) => setForm((f) => ({ ...f, autoInvoice: e.target.checked }))} />}
         label="Emitir la factura en ARCA al armar el cobro"
+      />
+      <Typography variant="subtitle2" sx={{ pt: 1 }}>
+        Mails
+      </Typography>
+      <FormControlLabel
+        control={<Switch color="warning" checked={form.notifyCompanies} onChange={(e) => setForm((f) => ({ ...f, notifyCompanies: e.target.checked }))} />}
+        label="Avisar por mail a las empresas"
+      />
+      <Alert severity={form.notifyCompanies ? 'warning' : 'info'} sx={{ mt: -1 }}>
+        {form.notifyCompanies
+          ? 'A cada empresa le llegan el mail del cobro (monto, alias y factura) y el de pago recibido.'
+          : 'Apagado: a ninguna empresa le llega ningún mail de cobros ni de pagos. Lo ven igual en Mi empresa.'}
+      </Alert>
+      <TextField
+        type="email"
+        label="Mandarme cada aviso a"
+        value={form.notifyCopyTo}
+        onChange={set('notifyCopyTo')}
+        error={!!errors.notifyCopyTo}
+        helperText={errors.notifyCopyTo || 'Tu mail: te llega cada aviso que se arma (con el interruptor apagado, solo a vos). Vacío: no te llega nada.'}
       />
     </FormDialog>
   );
@@ -233,11 +258,12 @@ const ChargesCard = ({ overview, onChanged }) => {
   const [run, setRun] = useState(null);
   const { charges, billingSettings: settings } = overview;
   const transfer = settings.transfer;
+  const mailNote = mailNoteFor(settings);
 
   const runNow = async () => {
     const ok = await confirm({
       title: `Armar los cobros de ${periodLabel(charges.period)}`,
-      message: `A cada empresa que debe el mes se le arma el cobro al dólar blue de ahora${settings.autoInvoice ? ', se emite la factura en ARCA' : ''} y le llega un mail con el monto y el alias ${transfer?.alias}. Las que ya lo tienen, están al día o en prueba quedan como están.`,
+      message: `A cada empresa que debe el mes se le arma el cobro al dólar blue de ahora${settings.autoInvoice ? ' y se emite la factura en ARCA' : ''}. ${mailNote} Las que ya lo tienen, están al día, en prueba, bloqueadas o desbloqueadas a mano quedan como están.`,
       confirmLabel: 'Armar cobros',
     });
     if (!ok) return;
@@ -289,8 +315,11 @@ const ChargesCard = ({ overview, onChanged }) => {
               </Typography>
             )}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="text.secondary" component="div">
             {schedule} {settings.autoInvoice ? 'Con factura de ARCA.' : 'Sin factura automática.'}
+          </Typography>
+          <Typography variant="caption" color={settings.notifyCompanies ? 'warning.main' : 'text.secondary'} component="div">
+            {mailNote}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0 }}>

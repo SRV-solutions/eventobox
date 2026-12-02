@@ -4,9 +4,9 @@ import { env } from '../config/env';
 import { Company, Invoice, Payment } from '../models';
 import { HttpError } from '../utils/http';
 import { isArcaConfigured } from './arca';
-import { billingRecipients, invoicePayment, periodLabel } from './billing';
+import { invoicePayment, periodLabel, sendBillingEmail } from './billing';
 import { getBlueRate, usdToArs } from './dollar';
-import { button, details, paragraph, sendEmail } from './email';
+import { button, details, paragraph } from './email';
 import { effectivePlan } from './plan';
 import { BillingSettings, getBillingSettings, TransferAccount } from './settings';
 import { monthEnd, periodDueDate, subscriptionState, todayAR } from './subscription';
@@ -15,8 +15,9 @@ import { monthEnd, periodDueDate, subscriptionState, todayAR } from './subscript
  * Cobro del mes por transferencia.
  *
  * El día BILLING_CHARGE_DAY (5) Event Box arma, para cada empresa que debe el mes, un cargo en pesos
- * (abono en USD × dólar blue de ese día), emite la factura en ARCA y le manda un mail con el monto,
- * el alias de SRV y la factura. Cuando la plata llega, SRV lo confirma desde el Panel SRV.
+ * (abono en USD × dólar blue de ese día) y emite la factura en ARCA. El mail con el monto, el alias y la
+ * factura le llega a la empresa solo si SRV activó "Avisar por mail a las empresas" (si no, solo a la
+ * copia de SRV). Cuando la plata llega, SRV lo confirma desde el Panel SRV.
  *
  * Corre solo una vez por hora (de 9 a 21, hora argentina) a partir del día de cobro: si el servidor
  * estuvo caído el 5, lo hace al volver. Una empresa que estaba en prueba recibe el cobro cuando la
@@ -33,22 +34,21 @@ export const chargeSkipReason = (company: Company, period: string, force = false
   if (effectivePlan(company).priceUsd <= 0) return 'Sin cargo (acuerdo especial a USD 0)';
   if (force) return null;
   if (company.paidUntil && company.paidUntil >= todayAR()) return `En prueba / cubierta hasta el ${fmtDate(company.paidUntil)}`;
+  // Desbloqueada a mano: SRV decide cuándo cobrarle (con "Armar cobro" en su ficha).
+  if (company.accessUntil && company.accessUntil >= todayAR()) return `Desbloqueada a mano hasta el ${fmtDate(company.accessUntil)}`;
   if (subscriptionState(company).state === 'blocked') return 'Bloqueada por falta de pago';
   return null;
 };
 
-/** Mail a la empresa: monto, vencimiento, datos para transferir y la factura. */
+/** Aviso del cobro (monto, vencimiento, datos para transferir y factura). A la empresa solo si está activado. */
 const notifyCharge = async (paymentId: number, transfer: TransferAccount) => {
   const payment = await Payment.findByPk(paymentId, { include: [Company, Invoice] });
   const company = payment?.Company;
   if (!payment || !company) return;
-  const to = await billingRecipients(company);
-  if (!to.length) return;
   const invoice = payment.Invoice?.status === 'issued' ? payment.Invoice : null;
   const label = periodLabel(payment.period);
 
-  await sendEmail({
-    to,
+  await sendBillingEmail(company, {
     subject: `Abono de Event Box · ${label}`,
     title: `Abono de ${label}`,
     body:
