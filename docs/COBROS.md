@@ -1,86 +1,155 @@
 # Cobros y facturación de Event Box
 
-Cada empresa paga **USD 400 por mes**, cobrados en pesos al **dólar blue** del momento del pago
-(cotización de [dolarapi.com](https://dolarapi.com)). El pago se hace con **Mercado Pago** y,
-cuando se acredita, Event Box emite automáticamente la **Factura C** en ARCA a tu nombre.
+Cada empresa paga el **abono de su plan en dólares** (o el de su acuerdo especial), cobrado **en pesos al
+dólar blue** ([dolarapi.com](https://dolarapi.com)) y por **transferencia** al alias de SRV. Event Box
+arma el cobro, emite la **Factura C** en ARCA y se la muestra a la empresa con el alias para pagar.
 
-## Cómo funciona
+## Cómo funciona cada mes
 
-1. El administrador de la empresa entra a **Mi empresa** y toca **Pagar con Mercado Pago**.
-2. Event Box fija el monto en pesos (USD × blue, redondeado a la centena) y abre el checkout de Mercado Pago.
-3. Mercado Pago avisa el pago a `POST /billing/mercadopago/webhook`. Event Box no confía en el aviso:
-   consulta el pago real a Mercado Pago, verifica el monto y recién ahí lo aprueba.
-4. La suscripción se extiende un mes y se emite la factura en ARCA. Si ARCA falla, el pago queda
-   aprobado igual y la factura se reintenta desde **Panel SRV → empresa → Pagos y facturas**.
+1. **El día 5** (`BILLING_CHARGE_DAY`), desde las 9, Event Box arma el cobro de cada empresa que debe el mes:
+   abono en USD × dólar blue de ese momento, redondeado a la centena. Ese monto queda **fijo** y vence el
+   **día 10** (`BILLING_GRACE_DAYS`).
+2. Emite la **Factura C** en ARCA por ese monto: servicio del 1 al último día del mes, vencimiento del pago el 10.
+3. Le manda un **mail** a la empresa (su email y sus administradores) con el monto, el vencimiento, el **alias**
+   y el número de factura.
+4. En **Mi empresa** el administrador ve el monto a transferir, el alias (con botón para copiar), la factura en
+   PDF y el historial de facturas.
+5. Cuando llega la transferencia: **Panel SRV → empresa → ✓ (Llegó la transferencia)**. El mes queda pago
+   y a la empresa le llega el mail de confirmación. "Registrar pago" hace lo mismo con el cobro ya armado.
 
-Si una empresa no paga, sigue entrando con un aviso durante `BILLING_GRACE_DAYS` (10 días). Después
-se bloquea: solo su administrador puede entrar, y únicamente para pagar. Los datos no se tocan.
+Si no paga, hasta el 10 sigue entrando con un aviso; después la app se bloquea y solo el administrador entra a
+ver el abono. Los datos no se tocan.
 
-Para cobros por transferencia o en efectivo: **Panel SRV → empresa → Registrar pago**.
+### Quién recibe el cobro automático
 
----
+| Situación de la empresa | ¿Se arma solo? |
+|---|---|
+| Debe el mes (al día o en gracia) | Sí, el día 5 |
+| En prueba, o cubierta hasta una fecha de este mes | Cuando termina (el programador revisa todos los días) |
+| Mes ya pago | No |
+| Bloqueada (debe meses anteriores) | No: se arregla a mano |
+| Suspendida | No |
+| Acuerdo especial a USD 0 | No |
 
-## Mercado Pago
+El programador corre cada hora entre las 9 y las 21 (hora argentina) a partir del día de cobro: si el servidor
+estuvo caído el 5, lo hace apenas vuelve. Hay **un solo cobro por empresa y mes** (lo garantiza la base).
 
-1. Entrá a [Mercado Pago Developers](https://www.mercadopago.com.ar/developers/panel/app) y creá una
-   aplicación (producto: **Checkout Pro**).
-2. En **Credenciales de producción** copiá el **Access Token** a `MP_ACCESS_TOKEN`.
-   Para probar, usá primero las credenciales de prueba y usuarios de prueba.
-3. En **Webhooks → Configurar notificaciones**:
-   - URL de producción: `https://TU-API/billing/mercadopago/webhook`
-   - Evento: **Pagos**
-   - Copiá la **clave secreta** a `MP_WEBHOOK_SECRET` (con ella se valida que el aviso venga de Mercado Pago).
-4. Definí `API_PUBLIC_URL` (URL pública de la API) y `APP_URL` (URL del front).
+## Panel SRV → Cobros del mes
 
-Sin `MP_ACCESS_TOKEN`, el botón de pago aparece deshabilitado con un aviso.
+- **Cargar alias / Configurar**: alias (obligatorio), titular, CUIT, banco y CBU/CVU. **Sin alias no se arma
+  ningún cobro.** Dos interruptores: armar los cobros solos el día de cobro, y emitir la factura en ARCA al armarlos.
+- **Armar cobros ahora**: lo mismo que corre solo el día 5, para cuando quieras adelantarlo. Muestra qué pasó con
+  cada empresa.
+- **Probar ARCA**: prueba certificado, inicio de sesión y punto de venta sin emitir nada, y dice el motivo exacto
+  si algo falla.
+- En la ficha de cada empresa: **✓** confirma la transferencia, **↻** emite o reintenta la factura y **Armar cobro
+  del mes** lo arma para esa empresa aunque esté en prueba o bloqueada.
+
+### Si una empresa no paga una factura ya emitida
+
+La factura sale antes del cobro. Si la empresa se da de baja sin pagar, anulala con una **Nota de Crédito C** en
+ARCA (Comprobantes en línea, asociada a la factura). Event Box todavía no la emite sola.
 
 ---
 
 ## ARCA: factura electrónica
 
-ARCA tiene un servicio web oficial. Event Box lo usa directo, sin intermediarios pagos:
+Event Box usa los servicios web oficiales de ARCA, sin intermediarios ni costo:
 
-- **WSAA**: con tu certificado digital pide un ticket de acceso (dura 12 h).
+- **WSAA**: con tu certificado pide un ticket de acceso (dura 12 h y se guarda en la base).
 - **WSFEv1**: con ese ticket pide el **CAE** de cada factura.
 
-Hoy emite **Factura C**, la que corresponde a un monotributista. Si sos responsable inscripto,
-avisá y se agrega la Factura A/B con IVA.
+Emite **Factura C** (monotributo). Si SRV factura como **sociedad (SAS, SRL) o responsable inscripto**,
+corresponde Factura A/B con IVA: avisá y se agrega.
 
-### 1. Generar la clave y el pedido de certificado
+La factura va al **CUIT** que la empresa cargó en Mi empresa, con su condición frente al IVA; sin CUIT, a
+consumidor final. Lleva el **QR obligatorio de ARCA** y el PDF se descarga desde Mi empresa o el Panel SRV.
+
+Necesitás **clave fiscal nivel 3**.
+
+### 1. Clave privada y pedido de certificado
+
+```bash
+cd api
+yarn arca:csr 20XXXXXXXXX "Tu nombre o razón social"
+```
+
+Deja en `api/arca/` (fuera del repositorio) `eventbox.key`, la clave privada, y `eventbox.csr`, el pedido.
+**La clave no se comparte ni se sube a ningún lado.** Sirve el mismo `.csr` para homologación y producción.
+
+Si preferís openssl, es lo mismo:
 
 ```bash
 openssl genrsa -out eventbox.key 2048
 openssl req -new -key eventbox.key -subj "/C=AR/O=TU NOMBRE/CN=eventbox/serialNumber=CUIT 20XXXXXXXXX" -out eventbox.csr
 ```
 
-Guardá `eventbox.key` en un lugar seguro: es tu clave privada y **nunca** se sube al repositorio.
-
 ### 2. Probar en homologación (sin validez fiscal)
 
-1. Entrá a ARCA con clave fiscal y adherí el servicio **"WSASS - Autogestión Certificados Homologación"**.
-2. En WSASS: **Nuevo certificado** → pegá el contenido de `eventbox.csr` → descargá el `.crt`.
-3. En WSASS: **Crear autorización a servicio** → servicio `wsfe` para ese certificado.
-4. Configurá: `ARCA_CUIT`, `ARCA_CERT=ruta/al/eventbox.crt`, `ARCA_KEY=ruta/a/eventbox.key`,
-   `ARCA_POINT_OF_SALE=1`, `ARCA_PRODUCTION=false`.
-5. Registrá un pago manual desde el Panel SRV: se emite una factura de prueba. El PDF dice
-   "HOMOLOGACIÓN — SIN VALIDEZ FISCAL".
+1. En ARCA con clave fiscal: **Administrador de Relaciones de Clave Fiscal → Adherir servicio → ARCA →
+   Servicios interactivos → "WSASS - Autogestión Certificados Homologación"**. Salí y volvé a entrar.
+2. En **WSASS → Nuevo certificado**: nombre `eventbox`, pegá el contenido de `eventbox.csr` y guardá el
+   certificado que devuelve como `api/arca/eventbox-homo.crt`.
+3. En **WSASS → Crear autorización a servicio**: el certificado `eventbox` y el servicio **wsfe**.
+4. En `api/.env`:
+
+   ```env
+   ARCA_CUIT=20XXXXXXXXX
+   ARCA_CERT=arca/eventbox-homo.crt
+   ARCA_KEY=arca/eventbox.key
+   ARCA_POINT_OF_SALE=1
+   ARCA_PRODUCTION=false
+   ```
+
+5. `yarn dev`, y en el **Panel SRV → Probar ARCA** tiene que decir "homologación". Armá un cobro: la factura
+   sale con la leyenda "HOMOLOGACIÓN — SIN VALIDEZ FISCAL".
 
 ### 3. Pasar a producción
 
-1. En ARCA con clave fiscal: **Administración de Certificados Digitales** → agregá un alias,
-   subí el mismo `.csr` (o uno nuevo) y descargá el `.crt` de producción.
-2. **Administrador de Relaciones de Clave Fiscal** → nueva relación → servicio
-   **"Facturación Electrónica"** (`wsfe`) → representante: el certificado que creaste.
-3. **ABM de puntos de venta**: creá un punto de venta nuevo del tipo
-   **"Factura Electrónica – Monotributo – Web Services"**. Usá su número en `ARCA_POINT_OF_SALE`.
-4. Cambiá `ARCA_CERT` al certificado de producción y poné `ARCA_PRODUCTION=true`.
-5. Completá los datos del emisor que se imprimen en la factura: `ARCA_ISSUER_NAME`,
-   `ARCA_ISSUER_ADDRESS`, `ARCA_ISSUER_IIBB` y `ARCA_ISSUER_ACTIVITY_START`.
+1. **Administrador de Relaciones de Clave Fiscal → Adherir servicio → ARCA → Servicios interactivos →
+   "Administración de Certificados Digitales"** (si no lo tenés).
+2. **Administración de Certificados Digitales → Agregar alias**: `eventbox`, subí `eventbox.csr`. Entrá al
+   alias y descargá el certificado: `api/arca/eventbox.crt`.
+3. **Administrador de Relaciones de Clave Fiscal → Nueva relación → Buscar → ARCA → WebServices →
+   "Facturación Electrónica"**. En *Representante* elegí el certificado `eventbox` y confirmá.
+4. **Administración de puntos de venta y domicilios → A/B/M de Puntos de venta → Agregar**: un número nuevo
+   (por ejemplo 2), sistema **"Factura Electrónica - Monotributo - Web Services"** y el domicilio. Tiene que ser
+   uno **nuevo**: el que usás en Comprobantes en línea no sirve para web services.
+5. En **Railway → servicio de la API → Variables**:
 
-Cada factura lleva el **QR obligatorio de ARCA** (RG 4892) y se descarga desde **Mi empresa**
-(la empresa cliente) o desde el **Panel SRV**.
+   | Variable | Valor |
+   |---|---|
+   | `ARCA_CUIT` | Tu CUIT, sin guiones |
+   | `ARCA_CERT` | El contenido completo de `eventbox.crt` (desde `-----BEGIN CERTIFICATE-----`) |
+   | `ARCA_KEY` | El contenido completo de `eventbox.key` |
+   | `ARCA_POINT_OF_SALE` | El número del paso 4 |
+   | `ARCA_PRODUCTION` | `true` |
+   | `ARCA_ISSUER_NAME` | Nombre o razón social, como figura en ARCA |
+   | `ARCA_ISSUER_ADDRESS` | Domicilio fiscal |
+   | `ARCA_ISSUER_IIBB` | Ingresos brutos (número o "Exento") |
+   | `ARCA_ISSUER_ACTIVITY_START` | Inicio de actividades (dd/mm/aaaa) |
 
-### Receptor de la factura
+   El certificado y la clave se pegan tal cual, con sus saltos de línea. Si el editor no los acepta, pegalos en
+   una sola línea con `\n` en lugar de cada salto.
+6. Cuando Railway termine de desplegar: **Panel SRV → Probar ARCA**. Tiene que decir "producción", listar tus
+   puntos de venta y el último comprobante.
+7. **Panel SRV → Cobros del mes → Cargar alias.** Desde ahí, el día 5 se arma todo solo.
 
-- Si la empresa cargó su **CUIT** en Mi empresa, se factura a ese CUIT con su condición frente al IVA.
-- Si no, se factura a **consumidor final**.
+**Ojo:** no uses el certificado de producción en tu computadora mientras lo usa el servidor. ARCA da un solo
+ticket por certificado cada 12 horas; si lo pide otro, falla con "ya posee un TA válido". En tu computadora,
+homologación. **Probar ARCA** muestra cuándo vence el certificado: renovalo antes desde Administración de
+Certificados Digitales.
+
+---
+
+## Mercado Pago (programado, apagado)
+
+El administrador podría pagar con **Pagar con Mercado Pago** en Mi empresa. Si el cobro del mes ya está armado,
+se paga ese mismo monto (el de la factura). Mercado Pago avisa a `POST /billing/mercadopago/webhook`; Event Box
+consulta el pago real, verifica el monto y lo aprueba.
+
+1. [Mercado Pago Developers](https://www.mercadopago.com.ar/developers/panel/app): creá una aplicación
+   (Checkout Pro) y copiá el **Access Token** de producción a `MP_ACCESS_TOKEN`.
+2. **Webhooks**: URL `https://TU-API/billing/mercadopago/webhook`, evento **Pagos**, y la clave secreta en
+   `MP_WEBHOOK_SECRET`.
+3. `API_PUBLIC_URL` (URL pública de la API) y `APP_URL` (URL del front).

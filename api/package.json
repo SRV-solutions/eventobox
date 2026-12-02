@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "superadmin": "node dist/scripts/superadmin.js",
     "superadmin:dev": "ts-node --transpile-only src/scripts/superadmin.ts",
+    "arca:csr": "ts-node --transpile-only src/scripts/arcaCsr.ts",
     "db:migrate": "node -e \"require('./dist/db/migrate').migrate().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})\""
   },
   "author": "SRV (wearesrv.com)",

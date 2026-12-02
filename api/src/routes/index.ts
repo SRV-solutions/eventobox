@@ -191,6 +191,13 @@ router.get('/platform/companies/:id', superAdmin, h(platform.getCompany));
 router.patch('/platform/companies/:id', superAdmin, h(platform.updateCompany));
 router.post('/platform/companies/:id/payments', superAdmin, h(platform.addManualPayment));
 router.post('/platform/payments/:paymentId/invoice', superAdmin, h(platform.retryInvoice));
+// Cobro del mes por transferencia: alias de SRV, armar cobros, confirmar transferencias y probar ARCA.
+router.get('/platform/billing-settings', superAdmin, h(platform.getSettings));
+router.put('/platform/billing-settings', superAdmin, h(platform.updateSettings));
+router.post('/platform/charges/run', superAdmin, h(platform.runCharges));
+router.post('/platform/companies/:id/charges', superAdmin, h(platform.prepareCharge));
+router.post('/platform/payments/:paymentId/approve', superAdmin, h(platform.approvePayment));
+router.post('/platform/arca-test', superAdmin, h(platform.testArca));
 router.post('/platform/users/:id/reset-password', superAdmin, h(platform.resetUserPassword));
 router.post('/platform/email-test', superAdmin, h(platform.testEmail));
 router.get('/platform/feedback', superAdmin, h(feedback.listFeedback));

@@ -22,6 +22,12 @@ export const PAYMENT_STATUS = {
   cancelled: { label: 'Cancelado', color: 'default' },
 };
 
+export const PAYMENT_METHOD = {
+  transfer: 'Transferencia (cobro del mes)',
+  manual: 'Manual',
+  mercadopago: 'Mercado Pago',
+};
+
 export const ACCESS_STATE = {
   active: { label: 'Al día', color: 'success' },
   grace: { label: 'Vencida (en gracia)', color: 'warning' },

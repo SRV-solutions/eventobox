@@ -32,6 +32,7 @@ import { formatDate } from '../../lib/format';
 import { ACCESS_STATE, formatArs, formatUsd } from '../../lib/money';
 import { BRAND } from '../../theme';
 import CompanyForm from '../billing/CompanyForm';
+import ChargesCard from './ChargesCard';
 import { EMPTY_COMPANY } from '../billing/companyDefaults';
 
 const EMPTY_ADMIN = { firstname: '', lastname: '', username: '', email: '', password: '' };
@@ -187,6 +188,20 @@ const EmailTestDialog = ({ open, onClose }) => {
   );
 };
 
+/** Cómo viene el cobro del mes de una empresa. */
+const ChargeChip = ({ charge }) => {
+  if (!charge) return <Typography variant="body2" color="text.disabled">—</Typography>;
+  if (charge.status === 'approved') return <Chip size="small" color="success" variant="outlined" label="Pagado" />;
+  return (
+    <Chip
+      size="small"
+      color={charge.invoice === 'failed' ? 'error' : 'warning'}
+      variant="outlined"
+      label={`Pendiente ${formatArs(charge.amountArs)}${charge.invoice === 'failed' ? ' · factura con error' : ''}`}
+    />
+  );
+};
+
 const PlatformPage = () => {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -258,6 +273,8 @@ const PlatformPage = () => {
       </Stack>
       <EmailTestDialog open={testingEmail} onClose={() => setTestingEmail(false)} />
 
+      <ChargesCard overview={overview} onChanged={reload} />
+
       <TableContainer component={Paper} variant="outlined">
         <Table size="small" sx={{ minWidth: 760 }}>
           <TableHead>
@@ -265,6 +282,7 @@ const PlatformPage = () => {
               <TableCell>Empresa</TableCell>
               <TableCell>Estado</TableCell>
               <TableCell>Paga hasta</TableCell>
+              <TableCell>Abono del mes</TableCell>
               <TableCell>Plan</TableCell>
               <TableCell align="right">Usuarios</TableCell>
               <TableCell align="right">Ítems</TableCell>
@@ -286,6 +304,9 @@ const PlatformPage = () => {
                   <Chip size="small" label={ACCESS_STATE[c.subscription.state].label} color={ACCESS_STATE[c.subscription.state].color} variant="outlined" />
                 </TableCell>
                 <TableCell>{formatDate(c.paidUntil)}</TableCell>
+                <TableCell>
+                  <ChargeChip charge={c.charge} />
+                </TableCell>
                 <TableCell>
                   {PLAN_OPTIONS.find((p) => p.id === c.plan)?.name ?? c.plan} · {formatUsd(c.monthlyPriceUsd)}
                 </TableCell>

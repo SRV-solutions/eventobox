@@ -4,8 +4,10 @@ import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import { getPlan, PLANS } from '../config/plans';
 import { Company, Feedback, Invoice, Payment, Role, User } from '../models';
-import { isArcaConfigured } from '../services/arca';
-import { invoicePayment, registerManualPayment } from '../services/billing';
+import { checkArca, isArcaConfigured } from '../services/arca';
+import { confirmPayment, invoicePayment, registerManualPayment } from '../services/billing';
+import { chargesSummary, currentChargesByCompany, prepareCompanyCharge, prepareMonthlyCharges } from '../services/charges';
+import { getBillingSettings, saveBillingSettings } from '../services/settings';
 import { getBlueRate, usdToArs } from '../services/dollar';
 import { button, details, isEmailConfigured, paragraph, sendEmail, sendEmailResult } from '../services/email';
 import { cloneTemplateRoles } from '../services/roles';
@@ -29,12 +31,16 @@ export const overview = async (_req: Request, res: Response) => {
   const rate = await getBlueRate().catch(() => null);
   const mrrUsd = companies.filter((c, i) => c.status === 'active' && states[i] !== 'blocked').reduce((s, c) => s + effectivePlan(c).priceUsd, 0);
   const since = new Date(Date.now() - 30 * 86400_000);
-  const [collected, openFeedback] = await Promise.all([
+  const [collected, openFeedback, charges, billingSettings] = await Promise.all([
     Payment.sum('amountArs', { where: { status: 'approved', paidAt: { [Op.gte]: since } } }),
     Feedback.count({ where: { status: 'open' } }),
+    chargesSummary(),
+    getBillingSettings(),
   ]);
   res.json({
     openFeedback,
+    charges,
+    billingSettings,
     companies: companies.length,
     byState: { active: 0, grace: 0, blocked: 0, suspended: 0, ...Object.fromEntries(['active', 'grace', 'blocked', 'suspended'].map((s) => [s, states.filter((x) => x === s).length])) },
     mrrUsd,
@@ -62,7 +68,8 @@ export const listCompanies = async (_req: Request, res: Response) => {
     },
     order: [['name', 'ASC']],
   });
-  res.json(companies.map(withState));
+  const charges = await currentChargesByCompany();
+  res.json(companies.map((c) => ({ ...withState(c), charge: charges.get(c.id) ?? null })));
 };
 
 const findCompany = async (req: Request) => {
@@ -175,6 +182,35 @@ export const addManualPayment = async (req: Request, res: Response) => {
   const company = await findCompany(req);
   const result = await registerManualPayment(company, { invoice: req.body.invoice !== false });
   res.status(201).json(result);
+};
+
+/** SRV confirma que llegó la transferencia de un cobro pendiente. */
+export const approvePayment = async (req: Request, res: Response) => {
+  const settings = await getBillingSettings();
+  res.json(await confirmPayment(parseId(req.params.paymentId), { invoice: settings.autoInvoice }));
+};
+
+/** Arma ahora el cobro del mes de una empresa (aunque esté en prueba). */
+export const prepareCharge = async (req: Request, res: Response) => {
+  res.status(201).json(await prepareCompanyCharge(await findCompany(req)));
+};
+
+/** Arma ahora el cobro del mes de todas las empresas que lo deben (lo mismo que corre solo el día de cobro). */
+export const runCharges = async (_req: Request, res: Response) => {
+  res.json(await prepareMonthlyCharges());
+};
+
+export const getSettings = async (_req: Request, res: Response) => {
+  res.json(await getBillingSettings());
+};
+
+export const updateSettings = async (req: Request, res: Response) => {
+  res.json(await saveBillingSettings(req.body ?? {}, req.user!.id));
+};
+
+/** Prueba la conexión con ARCA (certificado, login y punto de venta) sin emitir nada. */
+export const testArca = async (_req: Request, res: Response) => {
+  res.json(await checkArca());
 };
 
 export const retryInvoice = async (req: Request, res: Response) => {

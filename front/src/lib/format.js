@@ -1,7 +1,11 @@
 const LOCALE = 'es-AR';
 
+// "2026-12-01" (fecha sin hora) es medianoche UTC: en Argentina se vería como el 30/11. Se toma al mediodía local.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const toDate = (value) => (typeof value === 'string' && DATE_ONLY.test(value) ? new Date(`${value}T12:00:00`) : new Date(value));
+
 export const formatDate = (value) =>
-  value ? new Date(value).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+  value ? toDate(value).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 export const formatDateTime = (value) =>
   value

@@ -148,6 +148,8 @@ export interface InvoiceRequest {
   amountArs: number;
   serviceFrom: string; // YYYY-MM-DD
   serviceTo: string;
+  /** Vencimiento para el pago (YYYY-MM-DD). Si falta o ya pasó, vence el día de emisión. */
+  dueDate?: string | null;
   receiver: { cuit: string | null; taxCondition: TaxCondition };
 }
 
@@ -159,6 +161,7 @@ export interface IssuedVoucher {
   caeExpiresAt: string;
   receiverDocType: number;
   receiverDocNumber: string;
+  paymentDueDate: string;
   issuedAt: Date;
 }
 
@@ -189,6 +192,7 @@ export const issueVoucher = async (req: InvoiceRequest, transaction: Transaction
   const docNumber = cuit ?? '0';
   const amount = req.amountArs.toFixed(2);
   const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const dueDate = req.dueDate && req.dueDate > today ? req.dueDate : today;
 
   const detail =
     `<ar:Concepto>2</ar:Concepto><ar:DocTipo>${docType}</ar:DocTipo><ar:DocNro>${docNumber}</ar:DocNro>` +
@@ -196,7 +200,7 @@ export const issueVoucher = async (req: InvoiceRequest, transaction: Transaction
     `<ar:ImpTotal>${amount}</ar:ImpTotal><ar:ImpTotConc>0</ar:ImpTotConc><ar:ImpNeto>${amount}</ar:ImpNeto>` +
     `<ar:ImpOpEx>0</ar:ImpOpEx><ar:ImpTrib>0</ar:ImpTrib><ar:ImpIVA>0</ar:ImpIVA>` +
     `<ar:FchServDesde>${ymd(req.serviceFrom)}</ar:FchServDesde><ar:FchServHasta>${ymd(req.serviceTo)}</ar:FchServHasta>` +
-    `<ar:FchVtoPago>${ymd(today)}</ar:FchVtoPago><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>` +
+    `<ar:FchVtoPago>${ymd(dueDate)}</ar:FchVtoPago><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>` +
     `<ar:CondicionIVAReceptorId>${RECEIVER_TAX_CONDITION[req.receiver.taxCondition]}</ar:CondicionIVAReceptorId>`;
 
   const response = await wsfe(
@@ -221,6 +225,7 @@ export const issueVoucher = async (req: InvoiceRequest, transaction: Transaction
     caeExpiresAt: fromYmd(caeExpiry),
     receiverDocType: docType,
     receiverDocNumber: docNumber,
+    paymentDueDate: dueDate,
     issuedAt: new Date(),
   };
 };
@@ -235,3 +240,95 @@ export const issuerInfo = () => ({
   activityStart: env.arca.issuer.activityStart,
   production: env.arca.production,
 });
+
+// ---------- Prueba de la configuración (Panel SRV → Probar ARCA) ----------
+
+/** Pistas para los errores más comunes al configurar ARCA. */
+const HINTS: Array<[RegExp, string]> = [
+  [/no autorizado|not authorized|no se encuentra autorizado/i, 'Falta la relación del certificado con el servicio: en ARCA, Administrador de Relaciones de Clave Fiscal → Nueva relación → ARCA → WebServices → Facturación Electrónica → representante: el certificado (alias) que creaste.'],
+  [/ya posee un TA valido/i, 'ARCA ya le dio un ticket a este certificado en las últimas 12 horas desde otro lado (otra computadora u otra base). Esperá a que venza o usá un certificado distinto para cada entorno.'],
+  [/expir|vencid/i, 'El certificado venció o la hora del servidor está mal. Generá un certificado nuevo en ARCA.'],
+  [/firma|signature|cms/i, 'ARCA no acepta la firma: revisá que ARCA_KEY sea la clave con la que generaste el pedido (.csr) de ese certificado.'],
+  [/punto de venta|PtoVta|10004|10005/i, 'Revisá el punto de venta: tiene que existir en ARCA y ser del tipo "Factura Electrónica – Monotributo – Web Services" (o "RECE para aplicativo y web services").'],
+  [/CUIT|representad/i, 'Revisá ARCA_CUIT: tiene que ser el CUIT que factura y estar relacionado con el certificado.'],
+];
+const hintFor = (message: string) => HINTS.find(([re]) => re.test(message))?.[1] ?? null;
+
+export interface ArcaCheck {
+  ok: boolean;
+  production: boolean;
+  cuit: string;
+  pointOfSale: number;
+  voucherType: number;
+  /** Paso que falló: config, certificado, wsaa (login), wsfe (facturación). */
+  step?: 'config' | 'certificado' | 'wsaa' | 'wsfe';
+  error?: string;
+  hint?: string | null;
+  certificate?: { subject: string; expiresAt: string };
+  lastVoucher?: number;
+  /** Puntos de venta habilitados para web services (solo producción). */
+  pointsOfSale?: Array<{ number: number; type: string; blocked: boolean }>;
+}
+
+/**
+ * Prueba la configuración de punta a punta sin emitir nada: lee el certificado, pide el ticket al WSAA
+ * y consulta el último comprobante del punto de venta en el WSFE.
+ */
+export const checkArca = async (): Promise<ArcaCheck> => {
+  const base = { production: env.arca.production, cuit: env.arca.cuit, pointOfSale: env.arca.pointOfSale, voucherType: env.arca.voucherType };
+  const fail = (step: ArcaCheck['step'], err: unknown): ArcaCheck => {
+    const error = err instanceof Error ? err.message : String(err);
+    const hint = step === 'config' ? 'Cargalas en las variables del servidor (Railway → Variables) y volvé a desplegar. Ver docs/COBROS.md.' : hintFor(error);
+    return { ...base, ok: false, step, error, hint };
+  };
+
+  const missing = [
+    !env.arca.cuit && 'ARCA_CUIT',
+    !env.arca.cert && 'ARCA_CERT',
+    !env.arca.key && 'ARCA_KEY',
+    !env.arca.pointOfSale && 'ARCA_POINT_OF_SALE',
+  ].filter(Boolean);
+  if (missing.length) return fail('config', `Faltan variables en el servidor: ${missing.join(', ')}.`);
+
+  let certificate: ArcaCheck['certificate'];
+  try {
+    const cert = forge.pki.certificateFromPem(readPem(env.arca.cert));
+    const key = forge.pki.privateKeyFromPem(readPem(env.arca.key)) as forge.pki.rsa.PrivateKey;
+    const publicKey = cert.publicKey as forge.pki.rsa.PublicKey;
+    if (publicKey.n.compareTo(key.n) !== 0) throw new Error('La clave privada (ARCA_KEY) no corresponde al certificado (ARCA_CERT).');
+    certificate = {
+      subject: cert.subject.attributes.map((a) => `${a.shortName || a.name}=${a.value}`).join(', '),
+      expiresAt: cert.validity.notAfter.toISOString(),
+    };
+    if (cert.validity.notAfter < new Date()) throw new Error(`El certificado venció el ${certificate.expiresAt.slice(0, 10)}.`);
+  } catch (err) {
+    return fail('certificado', err);
+  }
+
+  try {
+    await getTicket();
+  } catch (err) {
+    return { ...fail('wsaa', err), certificate };
+  }
+
+  try {
+    const head = `<ar:PtoVta>${env.arca.pointOfSale}</ar:PtoVta><ar:CbteTipo>${env.arca.voucherType}</ar:CbteTipo>`;
+    const last = await wsfe('FECompUltimoAutorizado', head);
+    const errors = wsfeErrors(last);
+    if (errors.length) throw new ArcaError(errors.join(' · '));
+    const lastVoucher = Number(tag(last, 'CbteNro') || 0);
+
+    let pointsOfSale: ArcaCheck['pointsOfSale'];
+    if (env.arca.production) {
+      const list = await wsfe('FEParamGetPtosVenta', '').catch(() => '');
+      pointsOfSale = tags(list, 'PtoVenta').map((p) => ({
+        number: Number(tag(p, 'Nro')),
+        type: tag(p, 'EmisionTipo') || '',
+        blocked: tag(p, 'Bloqueado') === 'S',
+      }));
+    }
+    return { ...base, ok: true, certificate, lastVoucher, pointsOfSale };
+  } catch (err) {
+    return { ...fail('wsfe', err), certificate };
+  }
+};

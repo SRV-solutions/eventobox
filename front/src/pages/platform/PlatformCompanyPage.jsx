@@ -18,6 +18,8 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import AddCardOutlined from '@mui/icons-material/AddCardOutlined';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
@@ -32,7 +34,7 @@ import { api, errorMessage, fieldErrors } from '../../lib/api';
 import { formatDate, userName } from '../../lib/format';
 import { downloadInvoice, voucherLabel } from '../../lib/invoices';
 import { PLAN_OPTIONS } from '../../lib/plans';
-import { ACCESS_STATE, PAYMENT_STATUS, formatArs, formatUsd, periodLabel, taxConditionLabel } from '../../lib/money';
+import { ACCESS_STATE, PAYMENT_METHOD, PAYMENT_STATUS, formatArs, formatUsd, periodLabel, taxConditionLabel } from '../../lib/money';
 import CompanyForm from '../billing/CompanyForm';
 import DealDialog from './DealDialog';
 import { EMPTY_COMPANY } from '../billing/companyDefaults';
@@ -135,6 +137,12 @@ const PlatformCompanyPage = () => {
   if (loading && !company) return <Loading />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
 
+  // Mes en curso (hora argentina) y su cobro por transferencia, si ya está armado.
+  const currentPeriod = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 7);
+  const hasCurrentCharge = company.payments.some((p) => p.period === currentPeriod && p.method === 'transfer');
+  const monthPaid = !!company.paidUntil && company.paidUntil >= new Date(Date.UTC(Number(currentPeriod.slice(0, 4)), Number(currentPeriod.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const pendingCharge = company.payments.find((p) => p.status === 'pending' && p.method === 'transfer');
+
   const act = async (fn, success) => {
     setBusy(true);
     try {
@@ -162,7 +170,9 @@ const PlatformCompanyPage = () => {
   const manualPayment = async () => {
     const ok = await confirm({
       title: 'Registrar pago manual',
-      message: 'Se registra un mes pago al dólar blue de hoy (transferencia, efectivo…) y, si ARCA está configurado, se emite la factura.',
+      message: pendingCharge
+        ? `Se confirma el cobro de ${periodLabel(pendingCharge.period)} ya armado (${formatArs(pendingCharge.amountArs)}, el monto de la factura).`
+        : 'Se registra un mes pago al dólar blue de hoy (transferencia, efectivo…) y, si ARCA está configurado, se emite la factura.',
       confirmLabel: 'Registrar pago',
     });
     if (ok)
@@ -200,6 +210,34 @@ Copiala ahora: no se vuelve a mostrar.`,
     } finally {
       setBusy(false);
     }
+  };
+
+  // Llegó la transferencia del cobro del mes: queda pago (y se factura si todavía no tenía factura).
+  const approvePayment = async (p) => {
+    const ok = await confirm({
+      title: `Confirmar el pago de ${periodLabel(p.period)}`,
+      message: `¿Llegó la transferencia de ${formatArs(p.amountArs)}? El mes queda pago y a la empresa le llega el mail de confirmación.`,
+      confirmLabel: 'Llegó, confirmar',
+    });
+    if (ok)
+      act(
+        () => api.post(`/platform/payments/${p.id}/approve`),
+        (d) => `Pago confirmado.${d.invoice ? (d.invoice.status === 'issued' ? ' Factura emitida.' : ` Factura con error: ${d.invoice.error}`) : ''}`,
+      );
+  };
+
+  // Arma ya el cobro del mes de esta empresa (aunque esté en prueba): monto al blue de ahora, factura y mail.
+  const prepareCharge = async () => {
+    const ok = await confirm({
+      title: `Armar el cobro de ${periodLabel(currentPeriod)}`,
+      message: `Se fija el monto al dólar blue de ahora, se emite la factura (si ARCA está activo) y a ${company.name} le llega el mail con el alias para transferir.`,
+      confirmLabel: 'Armar cobro',
+    });
+    if (ok)
+      act(
+        () => api.post(`/platform/companies/${company.id}/charges`),
+        (d) => `Cobro armado: ${formatArs(d.amountArs)}.${d.invoice === 'issued' ? ' Factura emitida.' : d.invoice === 'failed' ? ` Factura con error: ${d.invoiceError}` : ''}`,
+      );
   };
 
   const state = ACCESS_STATE[company.subscription.state];
@@ -294,9 +332,14 @@ Copiala ahora: no se vuelve a mostrar.`,
         </Grid>
       </Grid>
 
-      <Typography variant="h6" sx={{ mb: 1.5 }}>
-        Pagos y facturas
-      </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ mb: 1.5 }}>
+        <Typography variant="h6">Pagos y facturas</Typography>
+        {!hasCurrentCharge && !monthPaid && company.status === 'active' && (
+          <Button size="small" variant="outlined" startIcon={<AddCardOutlined />} onClick={prepareCharge} disabled={busy}>
+            Armar cobro de {periodLabel(currentPeriod)}
+          </Button>
+        )}
+      </Stack>
       <TableContainer component={Paper} variant="outlined">
         <Table size="small" sx={{ minWidth: 760 }}>
           <TableHead>
@@ -313,11 +356,20 @@ Copiala ahora: no se vuelve a mostrar.`,
           <TableBody>
             {company.payments.map((p) => {
               const inv = p.Invoice;
-              const canInvoice = p.status === 'approved' && inv?.status !== 'issued';
+              const canInvoice = (p.status === 'approved' || (p.status === 'pending' && p.method === 'transfer')) && inv?.status !== 'issued';
               return (
                 <TableRow key={p.id}>
-                  <TableCell sx={{ textTransform: 'capitalize' }}>{periodLabel(p.period)}</TableCell>
-                  <TableCell>{p.method === 'manual' ? 'Manual' : 'Mercado Pago'}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>
+                      {periodLabel(p.period)}
+                    </Typography>
+                    {p.status === 'pending' && p.dueDate && (
+                      <Typography variant="caption" color="text.secondary">
+                        Vence el {formatDate(p.dueDate)}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>{PAYMENT_METHOD[p.method] ?? p.method}</TableCell>
                   <TableCell align="right">{formatArs(p.amountArs)}</TableCell>
                   <TableCell align="right">{formatArs(p.exchangeRate)}</TableCell>
                   <TableCell>
@@ -339,6 +391,13 @@ Copiala ahora: no se vuelve a mostrar.`,
                     )}
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    {p.status === 'pending' && p.method === 'transfer' && (
+                      <Tooltip title="Llegó la transferencia: confirmar el pago">
+                        <IconButton size="small" color="success" disabled={busy} onClick={() => approvePayment(p)}>
+                          <CheckCircleOutlined fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     {inv?.status === 'issued' && (
                       <Tooltip title="Descargar factura">
                         <IconButton size="small" onClick={() => downloadInvoice(inv.id, notify)}>

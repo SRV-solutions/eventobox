@@ -26,8 +26,11 @@ export const startCheckout = async (company: Company) => {
   if (!isMercadoPagoConfigured()) throw new HttpError(503, 'El cobro con Mercado Pago todavía no está habilitado. Contactá a SRV.');
   const quote = await quoteFor(company);
 
+  // Si ya está armado el cobro del mes (y su factura), se paga ese: mismo monto que la factura.
+  const charge = await Payment.findOne({ where: { companyId: company.id, period: quote.period, method: 'transfer', status: 'pending' } });
+
   // Si ya hay un checkout de hoy para el mismo mes y monto, se reutiliza (no se duplican pagos).
-  const existing = await Payment.findOne({
+  const existing = charge ?? await Payment.findOne({
     where: {
       companyId: company.id,
       period: quote.period,
@@ -51,7 +54,7 @@ export const startCheckout = async (company: Company) => {
   const { preferenceId, checkoutUrl } = await createCheckout({
     paymentId: payment.id,
     title: `Event Box · suscripción ${quote.periodLabel} · ${company.name}`,
-    amountArs: quote.amountArs,
+    amountArs: Number(payment.amountArs),
     payerEmail: company.email,
   });
   await payment.update({ mpPreferenceId: preferenceId });
@@ -82,7 +85,9 @@ const approve = async (payment: Payment, data: { mpPaymentId?: string; paidAt?: 
 export const invoicePayment = async (paymentId: number) => {
   const payment = await Payment.findByPk(paymentId, { include: [Company, Invoice] });
   if (!payment || !payment.Company) throw new HttpError(404, 'Pago no encontrado.');
-  if (payment.status !== 'approved') throw new HttpError(409, 'Solo se factura un pago aprobado.');
+  // El cargo del mes por transferencia se factura el día que se arma, antes de cobrarlo.
+  const invoiceable = payment.status === 'approved' || (payment.status === 'pending' && payment.method === 'transfer');
+  if (!invoiceable) throw new HttpError(409, 'Solo se factura un pago aprobado o el cobro del mes pendiente.');
   if (payment.Invoice?.status === 'issued') return payment.Invoice;
 
   const company = payment.Company;
@@ -101,7 +106,13 @@ export const invoicePayment = async (paymentId: number) => {
   try {
     return await sequelize.transaction(async (t) => {
       const voucher = await issueVoucher(
-        { amountArs: Number(payment.amountArs), serviceFrom: from, serviceTo: to, receiver: { cuit: company.cuit, taxCondition: company.taxCondition } },
+        {
+          amountArs: Number(payment.amountArs),
+          serviceFrom: from,
+          serviceTo: to,
+          dueDate: payment.dueDate,
+          receiver: { cuit: company.cuit, taxCondition: company.taxCondition },
+        },
         t,
       );
       const data = { ...base, ...voucher, status: 'issued' as const, error: null };
@@ -149,13 +160,18 @@ export const handleMercadoPagoPayment = async (mpPaymentId: string) => {
   return result;
 };
 
+/** Adónde van los mails de cobro: el email de la empresa y sus administradores. */
+export const billingRecipients = async (company: Company) => {
+  const admins = await User.findAll({ where: { companyId: company.id, roleId: env.adminRoleId }, attributes: ['email'] });
+  return [...new Set([company.email, ...admins.map((a) => a.email)].filter(Boolean) as string[])];
+};
+
 /** Mail de confirmación al administrador de la empresa (y al email de facturación). */
 export const notifyPaymentApproved = async (paymentId: number) => {
   const payment = await Payment.findByPk(paymentId, { include: [Company, Invoice] });
   const company = payment?.Company;
   if (!payment || !company) return;
-  const admins = await User.findAll({ where: { companyId: company.id, roleId: env.adminRoleId }, attributes: ['email'] });
-  const to = [...new Set([company.email, ...admins.map((a) => a.email)].filter(Boolean) as string[])];
+  const to = await billingRecipients(company);
   if (!to.length) return;
 
   const invoice = payment.Invoice?.status === 'issued' ? payment.Invoice : null;
@@ -176,8 +192,30 @@ export const notifyPaymentApproved = async (paymentId: number) => {
   });
 };
 
+/**
+ * SRV confirma que recibió el pago de un cobro pendiente (la transferencia del mes): extiende la
+ * suscripción y, si todavía no tiene factura, la emite.
+ */
+export const confirmPayment = async (paymentId: number, opts: { invoice: boolean }) => {
+  const payment = await sequelize.transaction(async (t) => {
+    const p = await Payment.findByPk(paymentId, { lock: t.LOCK.UPDATE, transaction: t });
+    if (!p || p.method !== 'transfer') throw new HttpError(404, 'Cobro no encontrado.');
+    if (p.status !== 'pending') throw new HttpError(409, 'Ese cobro no está pendiente.');
+    await approve(p, {}, t);
+    return p;
+  });
+  let invoice = await Invoice.findOne({ where: { paymentId: payment.id } });
+  if (invoice?.status !== 'issued' && opts.invoice && isArcaConfigured()) invoice = await invoicePayment(payment.id);
+  void notifyPaymentApproved(payment.id);
+  return { payment, invoice };
+};
+
 /** Pago registrado a mano por SRV (transferencia, efectivo…). Se aprueba en el acto. */
 export const registerManualPayment = async (company: Company, opts: { invoice: boolean }) => {
+  // Si el cobro del mes ya está armado (y facturado), el pago es ese: mismo monto que la factura.
+  const charge = await Payment.findOne({ where: { companyId: company.id, period: nextPeriod(company).period, method: 'transfer', status: 'pending' } });
+  if (charge) return confirmPayment(charge.id, opts);
+
   const quote = await quoteFor(company);
   const payment = await sequelize.transaction(async (t) => {
     const p = await Payment.create(

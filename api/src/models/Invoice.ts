@@ -1,5 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
 import { sequelize } from '../config/database';
+import type Payment from './Payment';
 
 /** Factura electrónica emitida en ARCA por un pago (o el intento fallido, con su error). */
 class Invoice extends Model {
@@ -19,9 +20,12 @@ class Invoice extends Model {
   declare receiverTaxCondition: string | null;
   declare serviceFrom: string | null;
   declare serviceTo: string | null;
+  /** Vencimiento para el pago informado a ARCA (FchVtoPago). */
+  declare paymentDueDate: string | null;
   declare error: string | null;
   declare issuedAt: Date | null;
   declare createdAt: Date;
+  declare Payment?: Payment;
 }
 
 Invoice.init(
@@ -42,6 +46,7 @@ Invoice.init(
     receiverTaxCondition: { type: DataTypes.STRING(32), allowNull: true },
     serviceFrom: { type: DataTypes.DATEONLY, allowNull: true },
     serviceTo: { type: DataTypes.DATEONLY, allowNull: true },
+    paymentDueDate: { type: DataTypes.DATEONLY, allowNull: true },
     error: { type: DataTypes.TEXT, allowNull: true },
     issuedAt: { type: DataTypes.DATE, allowNull: true },
   },

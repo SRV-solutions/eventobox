@@ -64,14 +64,12 @@ export const nextPeriod = (company: Pick<Company, 'paidUntil'>) => {
   return { period, from: `${period}-01`, to: monthEnd(period) };
 };
 
+/** Vencimiento del abono de un mes: se paga a principio de mes, hasta este día se usa sin haber pagado. */
+export const periodDueDate = (period: string) => `${period}-${String(Math.min(Math.max(env.billing.graceDays, 1), 28)).padStart(2, '0')}`;
+
 /** Lo que la empresa debe del mes en curso (para mostrarle solo eso). */
 export const currentMonthStatus = (company: Pick<Company, 'paidUntil'>) => {
   const period = todayAR().slice(0, 7);
   const paid = !!company.paidUntil && company.paidUntil >= monthEnd(period);
-  return {
-    period,
-    paid,
-    /** Se paga a principio de mes: hasta este día se puede usar sin haber pagado. */
-    dueDate: `${period}-${String(Math.min(env.billing.graceDays, 28)).padStart(2, '0')}`,
-  };
+  return { period, paid, dueDate: periodDueDate(period) };
 };

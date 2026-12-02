@@ -10,6 +10,8 @@ const DOC_TYPES = { 80: 'CUIT', 96: 'DNI', 99: 'Consumidor final' };
 
 const pad = (n, size) => String(n ?? 0).padStart(size, '0');
 
+const SALE_CONDITION = { transfer: 'Transferencia bancaria', mercadopago: 'Mercado Pago', manual: 'Contado' };
+
 /** QR obligatorio de ARCA (RG 4892): JSON en base64 en la URL de verificación. */
 const arcaQr = (invoice, issuer) => {
   const data = {
@@ -85,10 +87,10 @@ export const downloadInvoicePdf = async ({ invoice, issuer }) => {
     styles: { fontSize: 8.5, cellPadding: 1.2 },
     columnStyles: { 0: { fontStyle: 'bold', cellWidth: 38 }, 2: { fontStyle: 'bold', cellWidth: 38 } },
     body: [
-      ['Período facturado', `${formatDate(invoice.serviceFrom)} al ${formatDate(invoice.serviceTo)}`, 'Vto. para el pago', formatDate(invoice.issuedAt)],
+      ['Período facturado', `${formatDate(invoice.serviceFrom)} al ${formatDate(invoice.serviceTo)}`, 'Vto. para el pago', formatDate(invoice.paymentDueDate || invoice.issuedAt)],
       [DOC_TYPES[invoice.receiverDocType] || 'Documento', invoice.receiverDocType === 99 ? '—' : invoice.receiverDocNumber, 'Condición frente al IVA', taxConditionLabel(invoice.receiverTaxCondition)],
       ['Razón social', invoice.receiverName || company.name || '—', 'Domicilio', company.address || '—'],
-      ['Condición de venta', 'Contado / Mercado Pago', '', ''],
+      ['Condición de venta', SALE_CONDITION[invoice.Payment?.method] || 'Contado', '', ''],
     ],
   });
 

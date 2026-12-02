@@ -3,7 +3,7 @@
 Stock y órdenes de servicio para empresas de eventos. Un producto de [SRV](https://wearesrv.com), hermano de Sentryx.
 
 - **Multiempresa**: cada empresa tiene su stock, sus contenedores, lugares, órdenes y usuarios, separados del resto.
-- **Abono mensual** según el plan, en dólares, que se paga a principio de mes en pesos al dólar blue. Por ahora el pago se coordina con SRV y se registra desde el Panel SRV. El cobro online (Mercado Pago) y la factura de ARCA están programados pero apagados (ver [docs/COBROS.md](docs/COBROS.md)).
+- **Abono mensual** según el plan, en dólares, que se paga a principio de mes en pesos al dólar blue. El día 5 Event Box arma el cobro de cada empresa, emite la **Factura C en ARCA** y le manda el alias de SRV para transferir; SRV confirma la transferencia desde el Panel SRV. El cobro con Mercado Pago está programado pero apagado (ver [docs/COBROS.md](docs/COBROS.md)).
 - **Imágenes en Cloudflare R2 y mails con Resend**: logo de cada empresa, foto de perfil, capturas de reportes, recuperación de contraseña y avisos (ver [docs/ARCHIVOS_Y_MAILS.md](docs/ARCHIVOS_Y_MAILS.md)).
 - **Reportar un problema**: botón en la barra superior; llega al Panel SRV (Reportes) y por mail a soporte.
 - `api/`: Express + Sequelize + PostgreSQL (TypeScript).
@@ -43,10 +43,16 @@ en desarrollo.
 
 ## Abono
 
-El abono es por mes calendario y se paga a principio de mes. Pagado el mes, la empresa usa Event Box
-hasta el último día. Si no paga, tiene hasta el día 10 (`BILLING_GRACE_DAYS`) con un aviso; después
-la app se bloquea y solo el administrador entra a ver el abono pendiente. En **Mi empresa** se ve
-únicamente lo que se debe del mes. SRV registra cada pago en **Panel SRV → empresa → Registrar pago**.
+El abono es por mes calendario y se paga a principio de mes. El **día 5** (`BILLING_CHARGE_DAY`) Event Box
+arma el cobro de cada empresa que debe el mes (monto fijo en pesos al blue de ese día), emite la factura en
+ARCA y le manda un mail con el monto y el alias (`services/charges.ts`). En **Mi empresa** la empresa ve el
+monto, el alias para copiar y la factura. Pagado el mes, usa Event Box hasta el último día. Si no paga, tiene
+hasta el día 10 (`BILLING_GRACE_DAYS`) con un aviso; después la app se bloquea y solo el administrador entra a
+ver el abono pendiente.
+
+El alias, el titular y el CBU se cargan en **Panel SRV → Cobros del mes** (tabla `PlatformSetting`). Cuando
+llega la transferencia, SRV la confirma en **Panel SRV → empresa → ✓**. **Probar ARCA** revisa la conexión
+sin emitir nada. Detalle y configuración de ARCA paso a paso: [docs/COBROS.md](docs/COBROS.md).
 
 ## Desarrollo
 

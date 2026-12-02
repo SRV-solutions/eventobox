@@ -136,6 +136,7 @@ dist
 backups/
 
 # Certificados de ARCA (nunca al repositorio)
+api/arca/
 *.key
 *.crt
 *.csr

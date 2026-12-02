@@ -35,7 +35,7 @@ const SubscriptionBanner = () => {
       }
     >
       El abono de {month} está pendiente: vence el {formatDate(lastDay)}.
-      {isAdmin ? ' Coordiná el pago con SRV.' : ' Avisale al administrador de tu empresa.'}
+      {isAdmin ? ' En Mi empresa están el monto, el alias para transferir y la factura.' : ' Avisale al administrador de tu empresa.'}
     </Alert>
   );
 };

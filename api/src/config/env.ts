@@ -47,6 +47,8 @@ export const env = {
     trialDays: num(process.env.TRIAL_DAYS, 14),
     /** Días después del vencimiento en los que la empresa sigue entrando (con aviso) antes del bloqueo. */
     graceDays: num(process.env.BILLING_GRACE_DAYS, 10),
+    /** Día del mes en que se arma el cobro de cada empresa y se emite su factura (ver services/charges.ts). */
+    chargeDay: Math.min(Math.max(num(process.env.BILLING_CHARGE_DAY, 5), 1), 28),
     dollarApiUrl: process.env.DOLLAR_API_URL || 'https://dolarapi.com/v1/dolares/blue',
   },
 
