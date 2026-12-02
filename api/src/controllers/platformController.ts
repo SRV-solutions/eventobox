@@ -11,6 +11,8 @@ import { getBillingSettings, saveBillingSettings } from '../services/settings';
 import { platformAnalytics } from '../services/analytics';
 import { createDemoCompany } from '../services/demo';
 import { deleteCompany, deletionPreview } from '../services/companyDeletion';
+import { deleteTeamMember } from '../services/userDeletion';
+import { hasLogin } from '../models/User';
 import { getBlueRate, usdToArs } from '../services/dollar';
 import { button, details, isEmailConfigured, paragraph, sendEmail, sendEmailResult } from '../services/email';
 import { cloneTemplateRoles } from '../services/roles';
@@ -86,15 +88,36 @@ const findCompany = async (req: Request) => {
 
 export const getCompany = async (req: Request, res: Response) => {
   const company = await findCompany(req);
-  const [payments, invoices, admins, settings] = await Promise.all([
+  const [payments, invoices, people, settings] = await Promise.all([
     Payment.findAll({ where: { companyId: company.id }, include: [Invoice], order: [['createdAt', 'DESC']], limit: 50 }),
     Invoice.findAll({ where: { companyId: company.id }, order: [['createdAt', 'DESC']], limit: 50 }),
-    User.findAll({ where: { companyId: company.id, roleId: env.adminRoleId }, attributes: ['id', 'username', 'email', 'firstname', 'lastname'] }),
+    User.findAll({
+      where: { companyId: company.id },
+      attributes: ['id', 'username', 'email', 'firstname', 'lastname', 'roleId', 'access', 'accessUntil', 'disabledAt', 'lastLoginAt', 'isSuperAdmin'],
+      include: [{ model: Role, attributes: ['roleName'] }],
+      order: [['firstname', 'ASC'], ['lastname', 'ASC'], ['username', 'ASC']],
+    }),
     getBillingSettings(),
   ]);
   // A quién le llegan los avisos de cobro, para que el panel lo diga antes de confirmar.
   const billingNotify = { companies: settings.notifyCompanies, copyTo: settings.notifyCopyTo };
-  res.json({ ...withState(company), payments, invoices, admins, billingNotify });
+  const users = people.map((u) => ({
+    id: u.id,
+    username: u.username,
+    email: u.email,
+    firstname: u.firstname,
+    lastname: u.lastname,
+    isAdmin: u.roleId === env.adminRoleId,
+    isSuperAdmin: u.isSuperAdmin,
+    roleName: u.roleId === env.adminRoleId ? 'Administrador' : u.Role?.roleName ?? null,
+    access: u.access,
+    accessUntil: u.accessUntil,
+    disabled: !!u.disabledAt,
+    hasLogin: hasLogin(u),
+    lastLoginAt: u.lastLoginAt,
+  }));
+  const admins = users.filter((u) => u.isAdmin);
+  res.json({ ...withState(company), payments, invoices, admins, users, billingNotify });
 };
 
 /** Alta de una empresa junto con su primer administrador (que después crea al resto). */
@@ -256,6 +279,14 @@ export const testArca = async (_req: Request, res: Response) => {
 export const retryInvoice = async (req: Request, res: Response) => {
   if (!isArcaConfigured()) throw new HttpError(503, 'ARCA no está configurado en el servidor.');
   res.json(await invoicePayment(parseId(req.params.paymentId)));
+};
+
+/** Borra un usuario de cualquier empresa (no al equipo de SRV, ni a vos, ni al único administrador). Sin mails. */
+export const removeUser = async (req: Request, res: Response) => {
+  const user = await User.findByPk(parseId(req.params.id, 'usuario'));
+  if (!user || !user.companyId) throw new HttpError(404, 'Usuario no encontrado.');
+  const result = await deleteTeamMember(user, { requesterId: req.user!.id });
+  res.json({ message: result.message });
 };
 
 /** Blanquea la contraseña de cualquier usuario (por ejemplo, el administrador de una empresa). */

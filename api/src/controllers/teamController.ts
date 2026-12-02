@@ -5,10 +5,10 @@ import { env } from '../config/env';
 import { TEMPORARY_MAX_DAYS } from '../config/plans';
 import { planHasFeature } from '../services/plan';
 import { tenant } from '../middlewares/auth';
-import { Employee, Payslip, Role, User } from '../models';
+import { Employee, Role, User } from '../models';
 import { hasLogin, UserAccess } from '../models/User';
 import { countActiveTemporary, countAppUsers, fichaOf, findTeamMember, personName } from '../services/team';
-import { deletePrivateFile } from '../services/storage';
+import { deleteTeamMember } from '../services/userDeletion';
 import { HttpError, parseId, pick } from '../utils/http';
 import { isValidCuit } from '../utils/companyInput';
 import { assertNotLastAdmin, assertPassword, deliverTemporaryPassword, generateTemporaryPassword, hashPassword, normalizeDni, validateProfile } from '../services/users';
@@ -345,15 +345,6 @@ export const setDisabled = async (req: Request, res: Response) => {
 export const deletePerson = async (req: Request, res: Response) => {
   const user = await findTeamMember(tenant(req), req.params.id);
   assertCanManage(req, user, 'eliminar');
-  if (user.roleId === env.adminRoleId && user.access === 'app' && !user.disabledAt) await assertNotLastAdmin(user);
-
-  const employee = await Employee.findOne({ where: { userId: user.id } });
-  const payslips = employee ? await Payslip.findAll({ where: { employeeId: employee.id }, attributes: ['id', 'fileKey'] }) : [];
-  const name = personName(user);
-  await sequelize.transaction(async (transaction) => {
-    if (employee) await employee.destroy({ transaction }); // los recibos caen en cascada
-    await user.destroy({ transaction });
-  });
-  for (const slip of payslips) await deletePrivateFile(slip.fileKey);
-  res.json({ message: `${name} fue eliminado${payslips.length ? ` junto con ${payslips.length} recibo(s)` : ''}.` });
+  const result = await deleteTeamMember(user, { requesterId: req.user!.id });
+  res.json({ message: result.message });
 };

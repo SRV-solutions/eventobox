@@ -203,6 +203,7 @@ router.post('/platform/arca-test', superAdmin, h(platform.testArca));
 router.get('/platform/analytics', superAdmin, h(platform.analytics));
 router.post('/platform/demo-companies', superAdmin, h(platform.createDemo));
 router.post('/platform/users/:id/reset-password', superAdmin, h(platform.resetUserPassword));
+router.delete('/platform/users/:id', superAdmin, h(platform.removeUser));
 router.post('/platform/email-test', superAdmin, h(platform.testEmail));
 router.get('/platform/feedback', superAdmin, h(feedback.listFeedback));
 // Auditoría de todas las empresas: solo el equipo de SRV.

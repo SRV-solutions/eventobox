@@ -176,7 +176,7 @@ const PlatformCompanyPage = () => {
   const [unblocking, setUnblocking] = useState(false);
   const [dealing, setDealing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { company: myCompany, refresh: refreshSession } = useAuth();
+  const { company: myCompany, refresh: refreshSession, user: me } = useAuth();
   const { data: company, loading, error, reload: reloadCompany } = useLoader(() => api.get(`/platform/companies/${id}`).then((r) => r.data), [id]);
 
   if (loading && !company) return <Loading />;
@@ -194,6 +194,7 @@ const PlatformCompanyPage = () => {
   const hasCurrentCharge = company.payments.some((p) => p.period === currentPeriod && p.method === 'transfer');
   const monthPaid = !!company.paidUntil && company.paidUntil >= new Date(Date.UTC(Number(currentPeriod.slice(0, 4)), Number(currentPeriod.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const pendingCharge = company.payments.find((p) => p.status === 'pending' && p.method === 'transfer');
+  const users = company.users ?? company.admins ?? [];
   const mailNote = mailNoteFor({ notifyCompanies: company.billingNotify?.companies, notifyCopyTo: company.billingNotify?.copyTo });
   const manualUntil = company.subscription.manualUntil;
   const canUnblock = company.status === 'active' && !manualUntil && ['blocked', 'grace'].includes(company.subscription.state);
@@ -251,7 +252,9 @@ const PlatformCompanyPage = () => {
   const resetAdminPassword = async (admin) => {
     const ok = await confirm({
       title: `Blanquear la contraseña de ${userName(admin)}`,
-      message: `Se genera una contraseña temporal y le llega por mail a ${admin.email || 'su email'}, con un botón para entrar directo. La contraseña actual deja de servir y al entrar elige una nueva.`,
+      message: company.isDemo
+        ? 'Se genera una contraseña temporal y se muestra acá (es una empresa demo: no sale ningún mail). La contraseña actual deja de servir y al entrar elige una nueva.'
+        : `Se genera una contraseña temporal y le llega por mail a ${admin.email || 'su email'}, con un botón para entrar directo. La contraseña actual deja de servir y al entrar elige una nueva.`,
       confirmLabel: 'Blanquear',
     });
     if (!ok) return;
@@ -275,6 +278,17 @@ Copiala ahora: no se vuelve a mostrar.`,
     } finally {
       setBusy(false);
     }
+  };
+
+  // Borrar una persona de la empresa (no al equipo de SRV, ni a vos, ni al único administrador activo).
+  const removeUser = async (u) => {
+    const ok = await confirm({
+      title: `Borrar a ${userName(u)}`,
+      message: `Se borra el usuario${u.username ? ` @${u.username}` : ''} de ${company.name} con su ficha laboral y sus recibos de sueldo. Las órdenes que creó quedan sin creador y el material a su cargo sin responsable. No se manda ningún mail y no se puede deshacer. Si solo querés que no entre, desactivalo desde Equipo.`,
+      confirmLabel: 'Borrar usuario',
+      danger: true,
+    });
+    if (ok) act(() => api.delete(`/platform/users/${u.id}`), (d) => d.message);
   };
 
   // Llegó la transferencia del cobro del mes: queda pago (y se factura si todavía no tenía factura).
@@ -388,30 +402,88 @@ Copiala ahora: no se vuelve a mostrar.`,
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <Paper variant="outlined" sx={{ p: 2.5, height: '100%' }}>
-            <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
-              Administradores
-            </Typography>
-            <Stack spacing={1}>
-              {company.admins.map((a) => (
-                <Stack key={a.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-                  <div>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {userName(a)}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      @{a.username} · {a.email}
-                    </Typography>
-                  </div>
-                  <Button size="small" startIcon={<LockResetOutlined />} onClick={() => resetAdminPassword(a)} disabled={busy} sx={{ flexShrink: 0 }}>
-                    Blanquear
-                  </Button>
-                </Stack>
-              ))}
-              {!company.admins.length && <Typography color="text.secondary">Sin administradores.</Typography>}
+            <Stack spacing={1.5}>
+              <Field label="Usuarios" value={`${users.length} ${users.length === 1 ? 'persona' : 'personas'} · ${users.filter((u) => u.hasLogin).length} entran a la app`} />
+              <Field label="Administradores" value={company.admins.map((a) => userName(a)).join(', ') || 'Sin administradores'} />
+              <Typography variant="caption" color="text.secondary">
+                Blanquear o borrar personas: en Usuarios, más abajo.
+              </Typography>
             </Stack>
           </Paper>
         </Grid>
       </Grid>
+
+      <Typography variant="h6" sx={{ mb: 1.5 }}>
+        Usuarios
+      </Typography>
+      <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
+        <Table size="small" sx={{ minWidth: 760 }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Persona</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Rol</TableCell>
+              <TableCell>Acceso</TableCell>
+              <TableCell>Último ingreso</TableCell>
+              <TableCell align="right">Acciones</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {users.map((u) => {
+              const accessChip = u.isSuperAdmin
+                ? { label: 'Equipo SRV', color: 'secondary' }
+                : u.disabled
+                  ? { label: 'Desactivado', color: 'default' }
+                  : u.access === 'none'
+                    ? { label: 'Sin acceso a la app', color: 'default' }
+                    : u.access === 'temporary'
+                      ? { label: u.hasLogin ? `Temporal hasta ${formatDate(u.accessUntil)}` : 'Temporal vencido', color: u.hasLogin ? 'info' : 'default' }
+                      : { label: 'Entra a la app', color: 'success' };
+              const isMe = me?.id === u.id;
+              return (
+                <TableRow key={u.id} hover>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {userName(u)}
+                      {isMe ? ' (vos)' : ''}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {u.username ? `@${u.username}` : 'Sin usuario'}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2" color={u.email ? 'text.primary' : 'text.disabled'}>
+                      {u.email || '—'}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>{u.roleName || '—'}</TableCell>
+                  <TableCell>
+                    <Chip size="small" variant="outlined" label={accessChip.label} color={accessChip.color} />
+                  </TableCell>
+                  <TableCell>{u.lastLoginAt ? formatDate(u.lastLoginAt) : 'Nunca'}</TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    {u.hasLogin && u.username && !u.isSuperAdmin && !isMe && (
+                      <Tooltip title="Blanquear contraseña">
+                        <IconButton size="small" disabled={busy} onClick={() => resetAdminPassword(u)}>
+                          <LockResetOutlined fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {!u.isSuperAdmin && !isMe && (
+                      <Tooltip title="Borrar usuario">
+                        <IconButton size="small" color="error" disabled={busy} onClick={() => removeUser(u)}>
+                          <DeleteOutline fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        {!users.length && <EmptyState title="La empresa no tiene usuarios" />}
+      </TableContainer>
 
       <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ mb: 1.5 }}>
         <Typography variant="h6">Pagos y facturas</Typography>

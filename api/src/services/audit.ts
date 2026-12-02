@@ -135,6 +135,7 @@ const RULES: Record<string, Rule> = {
   'POST /platform/demo-companies': R('security', 'SRV: creó una empresa demo'),
   'POST /platform/companies/:id/payments': R('security', (p) => `SRV: registró un pago de la empresa #${p.id}`),
   'POST /platform/users/:id/reset-password': R('security', (p) => `SRV: blanqueó la contraseña del usuario #${p.id}`),
+  'DELETE /platform/users/:id': R('security', (p) => `SRV: eliminó al usuario #${p.id}`),
   'POST /platform/email-test': R('change', 'SRV: mandó un mail de prueba'),
 };
 
