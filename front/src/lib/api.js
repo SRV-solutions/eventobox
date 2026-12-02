@@ -52,7 +52,8 @@ export const api = {
   post: (path, body, opts) => request('POST', path, body, opts),
   put: (path, body, opts) => request('PUT', path, body, opts),
   patch: (path, body, opts) => request('PATCH', path, body, opts),
-  delete: (path, opts) => request('DELETE', path, undefined, opts),
+  // Un DELETE puede llevar cuerpo en `opts.data` (por ejemplo, la confirmación al borrar una empresa).
+  delete: (path, opts = {}) => request('DELETE', path, opts.data, opts),
 };
 
 /**
